@@ -72,7 +72,7 @@ pip install -r requirements.txt
 pip install pytest httpx        # 테스트용
 python app.py --no-open         # 창 없이 실행
 python app.py --browser         # 기본 브라우저 탭으로
-python -m pytest -q             # 테스트 72개
+python -m pytest -q             # 테스트 73개
 ```
 
 ---
@@ -256,7 +256,7 @@ DK-Tamagotchi-AI/
 ├── snapshots/
 │   └── interview.json      마일스톤 인터뷰 기록
 ├── checkpoints/            저장한 모델 (git 제외)
-└── tests/                  pytest 72개 (토크나이저·모델·엔진·API·캐릭터·창 모드)
+└── tests/                  pytest 73개 (토크나이저·모델·엔진·API·캐릭터·창 모드)
 ```
 
 ---

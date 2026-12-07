@@ -205,6 +205,29 @@ def test_find_browser_returns_existing_path():
         assert Path(path).exists()
 
 
+def test_open_app_window_passes_app_flags(tmp_path, monkeypatch):
+    import app as app_module
+
+    script = tmp_path / "fake-chrome"
+    argv_log = tmp_path / "argv.txt"
+    script.write_text(
+        "#!/bin/sh\nprintf '%s\\n' \"$@\" > " + str(argv_log) + "\nsleep 0.2\n",
+        encoding="utf-8",
+    )
+    script.chmod(0o755)
+    monkeypatch.setattr(app_module, "find_browser", lambda: ("Chrome", str(script)))
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
+
+    proc = app_module.open_app_window("http://127.0.0.1:5000")
+    assert proc is not None
+    proc.wait(timeout=5)
+    args = argv_log.read_text(encoding="utf-8").splitlines()
+    assert "--app=http://127.0.0.1:5000" in args
+    assert "--window-size=1200,860" in args
+    assert any(arg.startswith("--user-data-dir=") for arg in args)
+    assert "--no-first-run" in args
+
+
 def test_open_ui_none_mode_does_nothing():
     import app as app_module
 
