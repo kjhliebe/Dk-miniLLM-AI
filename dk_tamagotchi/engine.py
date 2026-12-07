@@ -41,7 +41,7 @@ STAGES = [
     },
     {
         "key": "babble",
-        "emoji": "🐣",
+        "emoji": "🍼",
         "name": "옹알이",
         "min": 3.2,
         "max": 4.0,
@@ -49,7 +49,7 @@ STAGES = [
     },
     {
         "key": "first_word",
-        "emoji": "🐛",
+        "emoji": "🌱",
         "name": "첫 단어",
         "min": 2.6,
         "max": 3.2,
@@ -57,7 +57,7 @@ STAGES = [
     },
     {
         "key": "two_words",
-        "emoji": "🐥",
+        "emoji": "🌿",
         "name": "두 단어",
         "min": 2.0,
         "max": 2.6,
@@ -65,7 +65,7 @@ STAGES = [
     },
     {
         "key": "sentence",
-        "emoji": "🐔",
+        "emoji": "🌸",
         "name": "문장",
         "min": 1.6,
         "max": 2.0,
@@ -73,7 +73,7 @@ STAGES = [
     },
     {
         "key": "talk_back",
-        "emoji": "🦖",
+        "emoji": "⭐",
         "name": "말대꾸",
         "min": 0.0,
         "max": 1.6,

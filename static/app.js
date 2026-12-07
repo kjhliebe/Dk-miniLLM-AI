@@ -333,11 +333,11 @@ function drawChart(state) {
   // 단계 띠
   const bands = [
     { min: 4.0, max: 5.0, color: "#fff6e6", label: "🥚 알" },
-    { min: 3.2, max: 4.0, color: "#fff1df", label: "🐣 옹알이" },
-    { min: 2.6, max: 3.2, color: "#fdf7e3", label: "🐛 첫 단어" },
-    { min: 2.0, max: 2.6, color: "#effaf1", label: "🐥 두 단어" },
-    { min: 1.6, max: 2.0, color: "#e9f8f5", label: "🐔 문장" },
-    { min: 1.1, max: 1.6, color: "#fdeef4", label: "🦖 말대꾸" },
+    { min: 3.2, max: 4.0, color: "#fff1df", label: "🍼 옹알이" },
+    { min: 2.6, max: 3.2, color: "#fdf7e3", label: "🌱 첫 단어" },
+    { min: 2.0, max: 2.6, color: "#effaf1", label: "🌿 두 단어" },
+    { min: 1.6, max: 2.0, color: "#e9f8f5", label: "🌸 문장" },
+    { min: 1.1, max: 1.6, color: "#fdeef4", label: "⭐ 말대꾸" },
   ];
   ctx.font = "11px system-ui, sans-serif";
   bands.forEach((band) => {
