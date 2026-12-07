@@ -12,9 +12,9 @@
 
   <header class="topbar">
     <div class="brand">
-      <span class="logo">🍃</span>
+      <span class="logo">🗡️</span>
       <b>DK-Tamagotchi-AI</b>
-      <span class="ver">v0.2</span>
+      <span class="ver">v0.3</span>
     </div>
     <div class="top-actions">
       <button id="btn-shorts" class="chip" type="button">📱 9:16 쇼츠 뷰</button>
@@ -26,166 +26,356 @@
 
     <!-- 다마고치 -->
     <section class="card pet">
-      <div class="pet-stage" id="pet-stage">
-        <!-- 동숲 마을 배경 -->
-        <svg class="stage-scene" viewBox="0 0 400 320" preserveAspectRatio="xMidYMid slice"
-             aria-hidden="true" focusable="false">
-          <defs>
-            <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stop-color="#cfe9ff"/>
-              <stop offset="46%" stop-color="#e8f6ff"/>
-              <stop offset="100%" stop-color="#f7f6de"/>
-            </linearGradient>
-            <linearGradient id="hillFar" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stop-color="#d7f0c6"/>
-              <stop offset="100%" stop-color="#c3e7b3"/>
-            </linearGradient>
-            <linearGradient id="hillMid" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stop-color="#b6e6a4"/>
-              <stop offset="100%" stop-color="#9bdb8c"/>
-            </linearGradient>
-            <linearGradient id="hillNear" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stop-color="#a2df8d"/>
-              <stop offset="100%" stop-color="#86ce77"/>
-            </linearGradient>
-            <radialGradient id="sunGlow" cx="50%" cy="50%" r="50%">
-              <stop offset="0%" stop-color="#fff6c9" stop-opacity="0.95"/>
-              <stop offset="100%" stop-color="#fff6c9" stop-opacity="0"/>
-            </radialGradient>
-          </defs>
+      <div class="pet-stage" id="pet-stage" data-scene="wuxia">
+        <div class="stage-scene" id="stage-scene" aria-hidden="true">
 
-          <rect width="400" height="320" fill="url(#sky)"/>
-          <circle cx="336" cy="112" r="46" fill="url(#sunGlow)"/>
-          <circle cx="336" cy="112" r="17" fill="#fff4c2" opacity="0.92"/>
+          <!-- ============================ 중원 달밤 ============================ -->
+          <svg class="scene scene-wuxia" viewBox="0 0 400 320" preserveAspectRatio="xMidYMid slice" focusable="false">
+            <defs>
+              <linearGradient id="wxSky" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#080a16"/>
+                <stop offset="48%" stop-color="#1a1631"/>
+                <stop offset="100%" stop-color="#3a2233"/>
+              </linearGradient>
+              <radialGradient id="wxMoon" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stop-color="#fff6dc" stop-opacity="0.5"/>
+                <stop offset="55%" stop-color="#f2e6c2" stop-opacity="0.13"/>
+                <stop offset="100%" stop-color="#f2e6c2" stop-opacity="0"/>
+              </radialGradient>
+              <linearGradient id="wxMtnFar" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#2b2146"/><stop offset="100%" stop-color="#1c1732"/>
+              </linearGradient>
+              <linearGradient id="wxMtnMid" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#221a38"/><stop offset="100%" stop-color="#151024"/>
+              </linearGradient>
+              <linearGradient id="wxGround" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#2a2030"/><stop offset="100%" stop-color="#0e0b12"/>
+              </linearGradient>
+              <radialGradient id="wxLantern" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stop-color="#ff6a4d" stop-opacity="0.85"/>
+                <stop offset="100%" stop-color="#ff6a4d" stop-opacity="0"/>
+              </radialGradient>
+            </defs>
 
-          <!-- 구름: 천천히 흐릅니다 -->
-          <g class="clouds" fill="#ffffff" opacity="0.95">
-            <g class="cloud cloud-a">
-              <ellipse cx="168" cy="102" rx="24" ry="12"/>
-              <ellipse cx="188" cy="98" rx="17" ry="10"/>
-              <ellipse cx="150" cy="105" rx="14" ry="8"/>
+            <rect width="400" height="320" fill="url(#wxSky)"/>
+            <g fill="#e8e2cf">
+              <circle cx="40" cy="36" r="1.2" opacity="0.8"/><circle cx="92" cy="66" r="0.9" opacity="0.5"/>
+              <circle cx="160" cy="28" r="1.1" opacity="0.7"/><circle cx="214" cy="58" r="0.8" opacity="0.45"/>
+              <circle cx="262" cy="30" r="1.3" opacity="0.75"/><circle cx="352" cy="46" r="0.9" opacity="0.5"/>
+              <circle cx="30" cy="96" r="0.8" opacity="0.4"/><circle cx="126" cy="108" r="1" opacity="0.55"/>
+              <circle cx="300" cy="120" r="0.8" opacity="0.4"/><circle cx="370" cy="96" r="1" opacity="0.55"/>
             </g>
-            <g class="cloud cloud-b" opacity="0.9">
-              <ellipse cx="262" cy="124" rx="20" ry="10"/>
-              <ellipse cx="279" cy="121" rx="14" ry="8"/>
-              <ellipse cx="247" cy="128" rx="11" ry="7"/>
+            <circle cx="312" cy="64" r="74" fill="url(#wxMoon)"/>
+            <circle cx="312" cy="64" r="27" fill="#f7eed4"/>
+            <circle cx="304" cy="58" r="5" fill="#e6d9b6" opacity="0.5"/>
+            <circle cx="320" cy="73" r="6.5" fill="#e6d9b6" opacity="0.38"/>
+            <circle cx="316" cy="51" r="3" fill="#e6d9b6" opacity="0.32"/>
+
+            <g class="wx-clouds" fill="#3a3158" opacity="0.6">
+              <g class="wx-cloud a"><ellipse cx="118" cy="92" rx="60" ry="9"/><ellipse cx="168" cy="86" rx="30" ry="7"/></g>
+              <g class="wx-cloud b" opacity="0.7"><ellipse cx="296" cy="126" rx="48" ry="7"/><ellipse cx="256" cy="122" rx="24" ry="5"/></g>
             </g>
-            <g class="cloud cloud-c" opacity="0.75">
-              <ellipse cx="112" cy="154" rx="18" ry="9"/>
-              <ellipse cx="126" cy="151" rx="12" ry="7"/>
-              <ellipse cx="99" cy="157" rx="10" ry="6"/>
+
+            <!-- 산세 -->
+            <path d="M-20 176 L40 130 L78 158 L118 114 L166 170 L210 138 L254 176 L300 128 L344 168 L380 146 L420 178 L420 320 L-20 320 Z"
+                  fill="url(#wxMtnFar)"/>
+            <path d="M-20 200 L34 166 L86 196 L134 158 L186 198 L238 164 L290 202 L338 172 L388 202 L420 188 L420 320 L-20 320 Z"
+                  fill="url(#wxMtnMid)"/>
+            <path d="M-20 186 Q60 176 120 186 Q180 196 240 184 Q300 172 420 188 L420 196 Q300 184 240 194 Q180 204 120 194 Q60 184 -20 194 Z"
+                  fill="#4a3a5e" opacity="0.35"/>
+
+            <!-- 탑 -->
+            <g class="wx-pagoda">
+              <g fill="#181226">
+                <path d="M326 196 l18 -9 l18 9 Z"/><rect x="334" y="196" width="20" height="9"/>
+                <path d="M329 208 l15 -8 l15 8 Z"/><rect x="336" y="208" width="16" height="9"/>
+                <path d="M332 221 l12 -7 l12 7 Z"/><rect x="338" y="221" width="12" height="30"/>
+              </g>
+              <g fill="#ffb066">
+                <rect x="340" y="230" width="4" height="5" opacity="0.9"/>
+                <rect x="344" y="212" width="3" height="4" opacity="0.7"/>
+              </g>
             </g>
-          </g>
 
-          <!-- 멀리 언덕 -->
-          <path d="M-20 176 Q 50 132 130 168 Q 200 198 270 160 Q 340 126 420 168 L420 320 L-20 320 Z"
-                fill="url(#hillFar)"/>
-          <!-- 과일 나무 (사과) -->
-          <g class="tree tree-apple">
-            <rect x="52" y="150" width="11" height="34" rx="5" fill="#b1835b"/>
-            <circle cx="57" cy="138" r="25" fill="#8fd481"/>
-            <circle cx="36" cy="148" r="17" fill="#9bdd8c"/>
-            <circle cx="78" cy="148" r="17" fill="#9bdd8c"/>
-            <circle cx="47" cy="132" r="6" fill="#ff9f9f"/>
-            <circle cx="68" cy="142" r="5.4" fill="#ff9f9f"/>
-            <circle cx="38" cy="151" r="5" fill="#ffb3b3"/>
-          </g>
-          <g class="tree tree-orange">
-            <rect x="318" y="152" width="10" height="30" rx="5" fill="#b1835b"/>
-            <circle cx="323" cy="142" r="21" fill="#93d987"/>
-            <circle cx="305" cy="152" r="14" fill="#a2e293"/>
-            <circle cx="341" cy="152" r="14" fill="#a2e293"/>
-            <circle cx="315" cy="137" r="5" fill="#ffbe6b"/>
-            <circle cx="333" cy="148" r="4.6" fill="#ffbe6b"/>
-          </g>
-
-          <!-- 가운데 언덕 -->
-          <path d="M-20 206 Q 80 166 176 200 Q 268 232 420 192 L420 320 L-20 320 Z"
-                fill="url(#hillMid)"/>
-
-          <!-- 나무 울타리 -->
-          <g class="fence" stroke="#c7a273" stroke-width="5" stroke-linecap="round">
-            <path d="M232 214 v26 M248 218 v26 M264 214 v26 M280 218 v26"/>
-            <path d="M228 224 h58 M228 234 h58"/>
-          </g>
-
-          <!-- 우체통 -->
-          <g class="mailbox">
-            <rect x="352" y="206" width="5" height="22" rx="2.5" fill="#b1835b"/>
-            <rect x="340" y="186" width="30" height="22" rx="7" fill="#ff9a8b" stroke="#e3756a" stroke-width="2.4"/>
-            <rect x="340" y="186" width="30" height="9" rx="4.5" fill="#ffb3a6"/>
-            <path d="M368 182 v-9" stroke="#7a5c42" stroke-width="2.4" stroke-linecap="round"/>
-            <path d="M368 173 h10 v8 h-10 z" fill="#ffd166" stroke="#e0a93f" stroke-width="1.6"/>
-          </g>
-
-          <!-- 앞 잔디 -->
-          <path d="M-20 250 Q 100 224 200 246 Q 300 268 420 240 L420 320 L-20 320 Z"
-                fill="url(#hillNear)"/>
-          <!-- 흙길 -->
-          <path class="path" d="M150 320 Q 168 286 190 268 Q 210 252 232 240 Q 254 250 244 270 Q 224 292 220 320 Z"
-                fill="#f0dfb9" opacity="0.95"/>
-          <path class="path" d="M150 320 Q 168 286 190 268 Q 210 252 232 240" fill="none"
-                stroke="#e2cfa4" stroke-width="3" opacity="0.8"/>
-
-          <!-- 잔디 텍스처 -->
-          <g class="grass" stroke="#6fbe5f" stroke-width="2.6" stroke-linecap="round" fill="none" opacity="0.8">
-            <path d="M44 268 q3 -9 0 -14 M48 268 q7 -6 9 -12"/>
-            <path d="M104 288 q3 -8 0 -13 M108 288 q7 -5 9 -11"/>
-            <path d="M292 276 q3 -8 0 -13 M296 276 q7 -5 9 -11"/>
-            <path d="M348 300 q3 -9 0 -14 M352 300 q7 -6 9 -12"/>
-            <path d="M186 250 q3 -7 0 -11 M190 250 q6 -4 8 -9"/>
-          </g>
-          <g class="flowers">
-            <g transform="translate(70 242)">
-              <path d="M0 0 v10" stroke="#6fbe5f" stroke-width="2"/>
-              <circle cx="0" cy="-2" r="5" fill="#fff1a8"/>
-              <circle cx="0" cy="-2" r="2" fill="#ffd166"/>
+            <!-- 대나무 숲 -->
+            <g class="wx-bamboo">
+              <g stroke="#131a16" fill="none">
+                <path d="M14 320 C10 252 18 198 12 142" stroke-width="6"/>
+                <path d="M34 320 C38 248 30 204 38 158" stroke-width="5"/>
+                <path d="M54 320 C50 264 58 216 52 178" stroke-width="4"/>
+                <path d="M372 320 C368 250 376 208 370 156" stroke-width="6"/>
+                <path d="M392 320 C396 254 388 210 396 168" stroke-width="5"/>
+              </g>
+              <g fill="#131a16">
+                <path d="M14 172 q-20 -8 -28 -22 q20 2 28 14 Z"/><path d="M18 200 q24 -6 34 -20 q-22 0 -34 12 Z"/>
+                <path d="M38 186 q-20 -6 -28 -20 q18 2 28 12 Z"/><path d="M54 208 q22 -8 30 -22 q-20 2 -30 14 Z"/>
+                <path d="M370 176 q22 -8 30 -22 q-20 2 -30 14 Z"/><path d="M372 208 q-22 -6 -30 -20 q20 2 30 12 Z"/>
+                <path d="M394 190 q-20 -6 -28 -20 q18 2 28 12 Z"/>
+              </g>
             </g>
-            <g transform="translate(120 262)">
-              <path d="M0 0 v9" stroke="#6fbe5f" stroke-width="2"/>
-              <circle cx="0" cy="-2" r="4.4" fill="#ffc2d1"/>
-              <circle cx="0" cy="-2" r="1.8" fill="#fff3c4"/>
-            </g>
-            <g transform="translate(272 252)">
-              <path d="M0 0 v9" stroke="#6fbe5f" stroke-width="2"/>
-              <circle cx="0" cy="-2" r="4.6" fill="#d7c4ff"/>
-              <circle cx="0" cy="-2" r="1.8" fill="#fff3c4"/>
-            </g>
-            <g transform="translate(330 268)">
-              <path d="M0 0 v8" stroke="#6fbe5f" stroke-width="2"/>
-              <circle cx="0" cy="-2" r="4" fill="#fff1a8"/>
-              <circle cx="0" cy="-2" r="1.6" fill="#ffd166"/>
-            </g>
-          </g>
-          <!-- 둥근 덤불 -->
-          <g class="bush">
-            <ellipse cx="86" cy="230" rx="19" ry="12" fill="#7fcb72"/>
-            <ellipse cx="70" cy="233" rx="12" ry="9" fill="#8ed481"/>
-            <ellipse cx="102" cy="233" rx="12" ry="9" fill="#8ed481"/>
-            <circle cx="80" cy="226" r="2.4" fill="#fff1a8"/>
-          </g>
-          <!-- 작은 돌 -->
-          <ellipse cx="238" cy="292" rx="7" ry="4" fill="#d8cdb4" opacity="0.8"/>
 
-          <!-- 학습 중 살랑이는 나뭇잎 & 반짝이 -->
-          <g class="flutter">
-            <g class="leaf leaf-1"><path d="M0 0 q7 -5 12 0 q-5 7 -12 0 Z" fill="#9adb86"/></g>
-            <g class="leaf leaf-2"><path d="M0 0 q6 -4 10 0 q-4 6 -10 0 Z" fill="#ffd166"/></g>
-            <g class="leaf leaf-3"><path d="M0 0 q8 -6 14 0 q-6 8 -14 0 Z" fill="#8fd4c1"/></g>
-            <g class="sparkle sp-1"><path d="M0 -5 L1.4 -1.4 L5 0 L1.4 1.4 L0 5 L-1.4 1.4 L-5 0 L-1.4 -1.4 Z" fill="#fff3b0"/></g>
-            <g class="sparkle sp-2"><path d="M0 -4 L1.1 -1.1 L4 0 L1.1 1.1 L0 4 L-1.1 1.1 L-4 0 L-1.1 -1.1 Z" fill="#ffffff"/></g>
-          </g>
-        </svg>
+            <!-- 기와지붕 주막 -->
+            <g class="wx-roof">
+              <path d="M-24 250 Q10 226 44 222 L108 222 Q132 228 144 250 L136 258 L-18 258 Z"
+                    fill="#171021" stroke="#382a48" stroke-width="2"/>
+              <path d="M-18 246 Q16 230 46 228 M6 242 Q38 226 66 226 M34 236 Q64 222 92 224 M62 230 Q92 220 116 226"
+                    fill="none" stroke="#453357" stroke-width="1.3" opacity="0.9"/>
+              <path d="M-18 258 L136 258 L132 264 L-16 264 Z" fill="#0d0a12"/>
+              <rect x="-12" y="264" width="140" height="56" fill="#0e0a13"/>
+              <rect x="12" y="276" width="30" height="44" rx="2" fill="#2a1a1e"/>
+              <path d="M12 284 h30 M12 296 h30 M12 308 h30" stroke="#3c2428" stroke-width="1.2"/>
+              <rect x="62" y="272" width="46" height="30" rx="2" fill="#3a1d1c" opacity="0.9"/>
+              <path d="M62 272 h46 M85 272 v30" stroke="#5a2e28" stroke-width="1.4"/>
+            </g>
+
+            <!-- 붉은 등불 -->
+            <g class="wx-lanterns">
+              <circle cx="152" cy="256" r="30" fill="url(#wxLantern)"/>
+              <path d="M152 240 v-10" stroke="#3a2a22" stroke-width="1.6"/>
+              <ellipse cx="152" cy="254" rx="9" ry="11" fill="#d24632" stroke="#7a1d16" stroke-width="1"/>
+              <path d="M143 254 h18 M152 264 v7" stroke="#e8b06a" stroke-width="1.4"/>
+              <circle cx="112" cy="258" r="22" fill="url(#wxLantern)" opacity="0.65"/>
+              <path d="M112 246 v-8" stroke="#3a2a22" stroke-width="1.3"/>
+              <ellipse cx="112" cy="258" rx="6.5" ry="8.5" fill="#bd3b2b" stroke="#7a1d16" stroke-width="0.9"/>
+            </g>
+
+            <!-- 돌바닥 · 계단 -->
+            <path d="M-20 292 Q80 282 160 294 Q260 308 420 288 L420 320 L-20 320 Z" fill="url(#wxGround)"/>
+            <path d="M-20 296 Q90 288 180 300 Q280 312 420 294" fill="none" stroke="#3a2d44" stroke-width="1.8"/>
+            <g fill="#241b2c" opacity="0.9">
+              <path d="M176 320 h48 l-6 -9 h-36 Z"/><path d="M186 311 h32 l-5 -8 h-22 Z"/>
+            </g>
+
+            <!-- 검기 · 낙엽 -->
+            <g class="wx-particles">
+              <g class="wx-qi q1"><path d="M58 150 Q84 138 102 152" stroke="#e63946" stroke-width="1.6" fill="none" opacity="0.7" stroke-linecap="round"/></g>
+              <g class="wx-qi q2"><path d="M302 178 Q324 164 342 180" stroke="#e63946" stroke-width="1.4" fill="none" opacity="0.55" stroke-linecap="round"/></g>
+              <g class="wx-leaf l1"><path d="M0 0 q6 -4 10 0 q-4 5 -10 0 Z" fill="#8a4444"/></g>
+              <g class="wx-leaf l2"><path d="M0 0 q5 -3 8 0 q-3 4 -8 0 Z" fill="#6b5340"/></g>
+              <g class="wx-leaf l3"><path d="M0 0 q6 -4 10 0 q-4 5 -10 0 Z" fill="#9a5240"/></g>
+            </g>
+          </svg>
+
+          <!-- ============================ 용암 레어 ============================ -->
+          <svg class="scene scene-lair" viewBox="0 0 400 320" preserveAspectRatio="xMidYMid slice" focusable="false">
+            <defs>
+              <linearGradient id="lrRock" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#120c16"/><stop offset="46%" stop-color="#241521"/><stop offset="100%" stop-color="#3d1d18"/>
+              </linearGradient>
+              <linearGradient id="lrLava" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#ffe08a"/><stop offset="35%" stop-color="#ff8a3d"/><stop offset="100%" stop-color="#8c1a0c"/>
+              </linearGradient>
+              <radialGradient id="lrGlow" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stop-color="#ff7a2a" stop-opacity="0.5"/>
+                <stop offset="100%" stop-color="#ff7a2a" stop-opacity="0"/>
+              </radialGradient>
+              <linearGradient id="lrWall" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0%" stop-color="#0c0810" stop-opacity="0.95"/>
+                <stop offset="26%" stop-color="#0c0810" stop-opacity="0.25"/>
+                <stop offset="50%" stop-color="#0c0810" stop-opacity="0"/>
+                <stop offset="74%" stop-color="#0c0810" stop-opacity="0.25"/>
+                <stop offset="100%" stop-color="#0c0810" stop-opacity="0.95"/>
+              </linearGradient>
+              <linearGradient id="lrLedge" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#3a2430"/><stop offset="100%" stop-color="#1a1018"/>
+              </linearGradient>
+            </defs>
+
+            <rect width="400" height="320" fill="url(#lrRock)"/>
+            <ellipse cx="200" cy="286" rx="210" ry="96" fill="url(#lrGlow)"/>
+
+            <!-- 천장 종유석 -->
+            <g fill="#0a070d" stroke="#3a2228" stroke-width="1">
+              <path d="M60 0 l16 52 l12 -52 Z"/>
+              <path d="M120 0 l10 74 l12 -74 Z"/>
+              <path d="M208 0 l13 58 l15 -58 Z"/>
+              <path d="M276 0 l9 40 l15 -40 Z"/>
+              <path d="M330 0 l12 62 l14 -62 Z"/>
+              <path d="M0 0 l10 34 l12 -34 Z"/>
+            </g>
+            <!-- 동굴 벽 -->
+            <path d="M-10 20 C46 66 52 146 26 206 L-10 244 Z" fill="#140e17" stroke="#3a2228" stroke-width="1"/>
+            <path d="M410 18 C352 62 348 142 376 210 L410 250 Z" fill="#140e17" stroke="#3a2228" stroke-width="1"/>
+            <g stroke="#ff6a2a" stroke-width="1.4" fill="none" opacity="0.55">
+              <path d="M18 96 l10 22 l-6 18 l8 20"/>
+              <path d="M382 84 l-9 20 l7 16 l-9 24"/>
+              <path d="M356 44 l-6 16 l8 12"/>
+            </g>
+            <rect width="400" height="320" fill="url(#lrWall)"/>
+
+            <!-- 용암 폭포 -->
+            <g class="lava-fall" opacity="0.55">
+              <path d="M176 34 L214 34 L220 226 Q196 240 172 226 Z" fill="#ff7a2a" opacity="0.18"/>
+              <path d="M186 38 L206 38 L208 224 Q196 232 184 224 Z" fill="#ffd257" opacity="0.28"/>
+              <path d="M192 42 L198 42 L200 220 Q196 224 192 220 Z" fill="#fff0b8" opacity="0.35"/>
+            </g>
+
+            <!-- 용암 강 -->
+            <g class="lair-lava">
+              <path d="M-10 262 C60 252 120 272 190 264 C260 256 320 274 410 260 L410 320 L-10 320 Z" fill="url(#lrLava)"/>
+              <path d="M-10 262 C60 252 120 272 190 264 C260 256 320 274 410 260" fill="none" stroke="#ffe9a6" stroke-width="2.2" opacity="0.9"/>
+              <ellipse cx="86" cy="292" rx="22" ry="6" fill="#ffd257" opacity="0.6"/>
+              <ellipse cx="316" cy="300" rx="18" ry="5" fill="#ffe08a" opacity="0.5"/>
+              <g class="lava-bubbles" fill="#ffe9a6">
+                <circle class="b1" cx="150" cy="290" r="3"/><circle class="b2" cx="238" cy="300" r="2.4"/>
+                <circle class="b3" cx="344" cy="288" r="2.8"/>
+              </g>
+            </g>
+
+            <!-- 바위 선반 -->
+            <g>
+              <ellipse cx="196" cy="252" rx="118" ry="26" fill="url(#lrLedge)" stroke="#4a2c30" stroke-width="1.2"/>
+              <path d="M84 250 Q196 232 310 250" fill="none" stroke="#6b4146" stroke-width="1.2" opacity="0.8"/>
+              <path d="M-10 250 C34 236 78 240 106 252 L106 320 L-10 320 Z" fill="#160f16" stroke="#3a2228" stroke-width="1"/>
+              <path d="M410 244 C366 228 330 236 300 252 L300 320 L410 320 Z" fill="#160f16" stroke="#3a2228" stroke-width="1"/>
+            </g>
+
+            <!-- 보물 더미 -->
+            <g class="lair-hoard">
+              <ellipse cx="322" cy="264" rx="66" ry="15" fill="#c99a2e" opacity="0.5"/>
+              <ellipse cx="322" cy="260" rx="52" ry="12" fill="#d9a93c"/>
+              <g fill="#f2c14e" stroke="#a87a1c" stroke-width="0.8">
+                <circle cx="286" cy="254" r="4"/><circle cx="300" cy="250" r="4.4"/><circle cx="316" cy="248" r="4"/>
+                <circle cx="332" cy="251" r="4.2"/><circle cx="348" cy="255" r="4"/><circle cx="304" cy="260" r="3.6"/>
+                <circle cx="322" cy="260" r="3.8"/><circle cx="340" cy="261" r="3.6"/>
+              </g>
+              <path d="M288 278 l5 -8 l5 8 l-5 4 Z" fill="#8ee0d0" stroke="#3f9f87" stroke-width="1"/>
+              <path d="M356 274 l4 -7 l4 7 l-4 3 Z" fill="#d78ee0" stroke="#8a3f9f" stroke-width="1"/>
+              <path d="M62 268 l6 -10 l6 10 l-6 4 Z" fill="#8ea6e0" stroke="#3f5a9f" stroke-width="1"/>
+            </g>
+
+            <!-- 불티 -->
+            <g class="lair-embers">
+              <circle class="e1" cx="90" cy="246" r="2" fill="#ff8a3d"/>
+              <circle class="e2" cx="148" cy="230" r="1.6" fill="#ffd257"/>
+              <circle class="e3" cx="236" cy="244" r="2.2" fill="#ff5b2e"/>
+              <circle class="e4" cx="330" cy="228" r="1.7" fill="#ffd257"/>
+              <circle class="e5" cx="368" cy="252" r="2" fill="#ff8a3d"/>
+            </g>
+          </svg>
+
+          <!-- ============================ 평화로운 정원 ============================ -->
+          <svg class="scene scene-garden" viewBox="0 0 400 320" preserveAspectRatio="xMidYMid slice" focusable="false">
+            <defs>
+              <linearGradient id="gdSky" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#1a2438"/>
+                <stop offset="45%" stop-color="#3a3a54"/>
+                <stop offset="78%" stop-color="#7a5c4e"/>
+                <stop offset="100%" stop-color="#a3775c"/>
+              </linearGradient>
+              <linearGradient id="gdHill" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#2b3a42"/><stop offset="100%" stop-color="#1a262c"/>
+              </linearGradient>
+              <linearGradient id="gdHill2" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#22303a"/><stop offset="100%" stop-color="#131c22"/>
+              </linearGradient>
+              <linearGradient id="gdPond" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#5d6f80"/><stop offset="100%" stop-color="#28323d"/>
+              </linearGradient>
+              <radialGradient id="gdLamp" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stop-color="#ffd08a" stop-opacity="0.55"/>
+                <stop offset="100%" stop-color="#ffd08a" stop-opacity="0"/>
+              </radialGradient>
+            </defs>
+
+            <rect width="400" height="320" fill="url(#gdSky)"/>
+            <g fill="#f6e2c0" opacity="0.5">
+              <circle cx="70" cy="40" r="1"/><circle cx="150" cy="26" r="1.2"/><circle cx="250" cy="46" r="0.9"/>
+              <circle cx="330" cy="30" r="1.1"/>
+            </g>
+            <g class="gd-clouds" fill="#5c5670" opacity="0.5">
+              <g class="gd-cloud a"><ellipse cx="120" cy="70" rx="54" ry="8"/><ellipse cx="162" cy="65" rx="28" ry="6"/></g>
+              <g class="gd-cloud b" opacity="0.7"><ellipse cx="300" cy="98" rx="44" ry="7"/></g>
+            </g>
+
+            <!-- 언덕 -->
+            <path d="M-20 210 Q60 168 140 196 Q220 224 300 192 Q360 168 420 198 L420 320 L-20 320 Z" fill="url(#gdHill)"/>
+            <path d="M-20 248 Q80 220 170 244 Q260 268 420 238 L420 320 L-20 320 Z" fill="url(#gdHill2)"/>
+
+            <!-- 커다란 나무 -->
+            <g class="gd-tree">
+              <path d="M78 262 C74 232 70 214 58 196" fill="none" stroke="#1a1512" stroke-width="9" stroke-linecap="round"/>
+              <path d="M66 214 C50 200 40 188 34 172" fill="none" stroke="#1a1512" stroke-width="5" stroke-linecap="round"/>
+              <path d="M70 222 C88 206 100 196 108 182" fill="none" stroke="#1a1512" stroke-width="5" stroke-linecap="round"/>
+              <g fill="#1d2a2c">
+                <ellipse cx="58" cy="166" rx="46" ry="30"/>
+                <ellipse cx="100" cy="176" rx="34" ry="22"/>
+                <ellipse cx="24" cy="184" rx="28" ry="18"/>
+                <ellipse cx="76" cy="146" rx="26" ry="18"/>
+              </g>
+              <g fill="#26383a" opacity="0.8">
+                <ellipse cx="50" cy="158" rx="22" ry="13"/>
+                <ellipse cx="96" cy="170" rx="16" ry="10"/>
+              </g>
+            </g>
+
+            <!-- 연못 -->
+            <g class="gd-pond">
+              <ellipse cx="300" cy="268" rx="86" ry="26" fill="url(#gdPond)"/>
+              <ellipse cx="300" cy="266" rx="80" ry="22" fill="none" stroke="#8fa0ae" stroke-width="0.8" opacity="0.4"/>
+              <path d="M252 264 q12 -4 24 0 M296 258 q14 -4 28 0 M320 274 q10 -3 20 0" stroke="#9fb2c0" stroke-width="0.9" fill="none" opacity="0.5"/>
+              <ellipse cx="268" cy="272" rx="9" ry="6" fill="#26383a"/>
+              <ellipse cx="344" cy="262" rx="7" ry="5" fill="#26383a"/>
+            </g>
+
+            <!-- 갈대 -->
+            <g stroke="#2c3f3c" stroke-width="1.6" fill="none" opacity="0.9">
+              <path d="M228 296 C226 276 230 264 226 252"/><path d="M240 300 C242 280 236 268 240 258"/>
+              <path d="M372 292 C370 272 374 262 370 250"/>
+            </g>
+            <g fill="#4a4132" opacity="0.9">
+              <ellipse cx="226" cy="248" rx="2.2" ry="6"/><ellipse cx="240" cy="254" rx="2" ry="5.4"/><ellipse cx="370" cy="246" rx="2" ry="5.6"/>
+            </g>
+
+            <!-- 돌길 -->
+            <path d="M110 320 Q130 296 166 280 Q200 266 232 258" fill="none" stroke="#3a3730" stroke-width="14" opacity="0.7" stroke-linecap="round"/>
+            <g fill="#4d4a40" opacity="0.85">
+              <ellipse cx="128" cy="308" rx="7" ry="3.4"/><ellipse cx="148" cy="296" rx="6" ry="3"/>
+              <ellipse cx="170" cy="284" rx="5.4" ry="2.8"/><ellipse cx="192" cy="274" rx="5" ry="2.6"/>
+            </g>
+
+            <!-- 벤치 -->
+            <g class="gd-bench" fill="#241d18" stroke="#3a2f26" stroke-width="1">
+              <rect x="300" y="226" width="46" height="5" rx="2"/>
+              <rect x="300" y="234" width="46" height="4" rx="2"/>
+              <rect x="303" y="238" width="4" height="12"/><rect x="339" y="238" width="4" height="12"/>
+            </g>
+
+            <!-- 등불 -->
+            <g class="gd-lamp">
+              <circle cx="360" cy="222" r="30" fill="url(#gdLamp)"/>
+              <rect x="356" y="226" width="8" height="18" rx="2" fill="#2a2420"/>
+              <path d="M352 226 h16 l-3 -8 h-10 Z" fill="#3a3128"/>
+              <circle cx="360" cy="222" r="3.4" fill="#ffd08a"/>
+            </g>
+
+            <!-- 풀 · 반딧불 -->
+            <g class="gd-grass" stroke="#33463f" stroke-width="1.6" fill="none" opacity="0.75">
+              <path d="M40 292 q3 -8 0 -13 M45 292 q6 -6 8 -11"/>
+              <path d="M150 302 q3 -8 0 -13 M155 302 q6 -6 8 -11"/>
+              <path d="M258 300 q3 -8 0 -13 M263 300 q6 -6 8 -11"/>
+              <path d="M214 284 q3 -7 0 -11 M219 284 q5 -5 7 -9"/>
+            </g>
+            <g class="gd-fireflies" fill="#ffe08a">
+              <circle class="f1" cx="150" cy="236" r="2.2"/>
+              <circle class="f2" cx="244" cy="214" r="1.8"/>
+              <circle class="f3" cx="330" cy="246" r="2"/>
+              <circle class="f4" cx="96" cy="230" r="1.6"/>
+              <circle class="f5" cx="286" cy="196" r="2.2"/>
+            </g>
+          </svg>
+
+        </div>
 
         <div class="bubble" id="bubble">안녕! 나는 아직 알이야. 밥을 주면 조금씩 자랄 거야.</div>
         <div class="char-wrap" id="char-wrap" data-stage="" data-species="" data-mood=""></div>
-        <div class="stage-tag" id="stage-tag">🍃 동숲 마을</div>
+        <div class="stage-tag" id="stage-tag">🌕 중원 달밤</div>
       </div>
 
-      <!-- 친구 고르기 -->
+      <!-- 캐릭터 고르기 -->
       <div class="friend-bar">
         <div class="friend-title">
-          <span class="friend-label">내 친구</span>
+          <span class="friend-label">내 캐릭터</span>
           <span class="friend-hint" id="friend-hint">모습을 골라 보세요</span>
         </div>
         <div class="friend-pills" id="friend-pills" role="group" aria-label="캐릭터 고르기"></div>
@@ -284,18 +474,18 @@
 
 <div class="modal" id="modal">
   <div class="box">
-    <h3>🍃 DK-Tamagotchi-AI v0.2 사용법</h3>
+    <h3>🗡️ DK-Tamagotchi-AI v0.3 사용법</h3>
     <ul>
-      <li><b>내 친구</b>: 냥이·몽실·토실·곰돌·개굴 중에서 고를 수 있어요. 고른 친구는 저장돼서 다음에 열어도 그대로예요.</li>
+      <li><b>내 캐릭터</b>: 광마(무협) · 레드 드래곤 · 냥이 중에서 고를 수 있어요. 캐릭터마다 무대 배경이 함께 바뀌고, 고른 캐릭터는 저장돼 다음에 열어도 그대로예요.</li>
       <li><b>밥 주기</b>: +100 / +500 / +1000 스텝만큼 학습해요. Loss 가 내려가면 알 → 옹알이 → 첫 단어 → 두 단어 → 문장 → 말대꾸로 자라요.</li>
       <li><b>자동 학습</b>: 누를 때까지 계속 학습해요. 100/500/1000/2000/5000/10000 스텝에서 자동 인터뷰 스냅샷이 저장돼요.</li>
       <li><b>말 걸기</b>: 입력한 말 뒤에 아기 AI가 이어 말해요. 자모(ㅇㅏㄴ)가 글자(안)로 조립되는 과정이 실시간으로 보여요.</li>
-      <li><b>기분</b>: 배고파 · 신남 · 평온 · 공부 중에 따라 표정과 이모션(♪ ♥ ★ 💧)이 바뀌어요.</li>
+      <li><b>기분</b>: 배고파 · 신남 · 평온 · 공부 중에 따라 표정과 이모션(불티 · 검기 · 잠)이 바뀌어요.</li>
       <li><b>학습 데이터</b>: <code>data/</code> 폴더에 소설 <code>.txt</code>를 넣거나 웹에서 올리면 그 글로 학습해요.</li>
-      <li><b>초기화</b>: 알 상태(랜덤 초기화)로 돌아가요. 체크포인트 파일과 친구는 그대로예요.</li>
+      <li><b>초기화</b>: 알 상태(랜덤 초기화)로 돌아가요. 체크포인트 파일과 캐릭터는 그대로예요.</li>
       <li><b>9:16 쇼츠 뷰</b>: 유튜브 쇼츠 녹화용 세로 화면이에요.</li>
     </ul>
-    <p class="muted small">모델은 47만 파라미터의 백지 GPT예요. 사전학습 없이 CPU 만으로 학습해요.</p>
+    <p class="muted small">모델은 약 46만 파라미터의 백지 GPT예요. 사전학습 없이 CPU 만으로 학습해요.</p>
     <p style="text-align:right"><button class="chip close" type="button">닫기</button></p>
   </div>
 </div>

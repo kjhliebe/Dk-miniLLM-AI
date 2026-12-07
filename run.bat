@@ -4,28 +4,17 @@ chcp 65001 >nul
 cd /d "%~dp0"
 title DK-Tamagotchi-AI
 
-echo ============================================
-echo    DK-Tamagotchi-AI  v0.2
-echo ============================================
-echo.
+rem ============================================================
+rem  DK-Tamagotchi-AI  v0.3  -  background launcher (no console)
+rem ============================================================
 
 where python >nul 2>nul
-if errorlevel 1 (
-    echo [ERROR] Python not found.
-    echo         Install Python 3.10 or newer: https://www.python.org/downloads/
-    echo         In the installer, be sure to check "Add python.exe to PATH".
-    pause
-    exit /b 1
-)
+if errorlevel 1 goto NOPYTHON
 
 if not exist ".venv\Scripts\python.exe" (
     echo [1/3] First run: creating the virtual environment...
     python -m venv .venv
-    if errorlevel 1 (
-        echo [ERROR] Failed to create the virtual environment.
-        pause
-        exit /b 1
-    )
+    if errorlevel 1 goto VENVFAIL
 ) else (
     echo [1/3] Virtual environment OK
 )
@@ -36,19 +25,31 @@ if errorlevel 1 (
     echo         Installing. The first time can take a few minutes...
     ".venv\Scripts\python.exe" -m pip install --upgrade pip
     ".venv\Scripts\python.exe" -m pip install -r requirements.txt
-    if errorlevel 1 (
-        echo [ERROR] Package installation failed. Check your internet connection.
-        pause
-        exit /b 1
-    )
+    if errorlevel 1 goto PIPFAIL
 ) else (
     echo         Already installed.
 )
 
-echo [3/3] Starting the server. Your browser will open shortly.
-echo         Press Ctrl+C in this window to stop.
-echo.
-".venv\Scripts\python.exe" app.py
-echo.
-echo Server stopped.
+echo [3/3] Starting in the background. The app window opens shortly.
+echo         This console closes by itself. Log: dk-tamagotchi.log
+start "" /b ".venv\Scripts\pythonw.exe" app.py
+exit /b 0
+
+:NOPYTHON
+echo [ERROR] Python not found.
+echo         Install Python 3.10 or newer: https://www.python.org/downloads/
+echo         In the installer, be sure to check "Add python.exe to PATH".
 pause
+exit /b 1
+
+:VENVFAIL
+echo [ERROR] Failed to create the virtual environment.
+echo         Check free disk space and Python installation, then run run.bat again.
+pause
+exit /b 1
+
+:PIPFAIL
+echo [ERROR] Package installation failed. Check your internet connection.
+echo         If your network needs a proxy, set it and run run.bat again.
+pause
+exit /b 1

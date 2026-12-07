@@ -1,15 +1,26 @@
 """DK-Tamagotchi-AI 웹 서버 (FastAPI).
 
-    python app.py            # http://127.0.0.1:5000 (브라우저 자동 열기)
-    python app.py --no-open  # 브라우저를 열지 않음
+    python app.py             # 창 모드(엣지/크롬 앱 창)로 실행
+    python app.py --no-open   # 창을 열지 않음
+    python app.py --browser   # 기본 브라우저 탭으로 열기
+
+윈도우에서 run.bat 을 더블클릭하면 콘솔 없이(pythonw) 이 파일이 뜨고,
+가벼운 앱 창(1200×860)이 함께 열린다. 그 창을 닫으면 서버도 같이 꺼진다.
+이미 서버가 켜져 있으면 새로 띄우지 않고 기존 서버의 창만 다시 연다.
 """
 
 from __future__ import annotations
 
 import argparse
+import json
+import logging
 import os
+import shutil
+import subprocess
+import sys
 import threading
 import time
+import urllib.request
 import webbrowser
 from pathlib import Path
 
@@ -27,10 +38,15 @@ if not STATIC_DIR.exists():  # 코드 폴더와 데이터 폴더를 분리했을
     STATIC_DIR = Path(__file__).resolve().parent / "static"
 PORT = int(os.environ.get("DK_PORT", "5000"))
 HOST = os.environ.get("DK_HOST", "127.0.0.1")
+WINDOW_SIZE = (1200, 860)
+VERSION = "0.3.0"
 
-app = FastAPI(title="DK-Tamagotchi-AI", version="0.2.0")
+app = FastAPI(title="DK-Tamagotchi-AI", version=VERSION)
 engine = TamagotchiEngine(ROOT)
 tokenizer = engine.tokenizer
+
+# 창 모드에서 화면이 살아 있음을 알리는 표시. 창을 닫으면 서버도 내린다.
+WINDOW_SEEN = threading.Event()
 
 
 # ---------------------------------------------------------------- 모델
@@ -76,7 +92,14 @@ def get_state():
 
 @app.get("/api/health")
 def health():
-    return {"ok": True, "time": time.strftime("%Y-%m-%d %H:%M:%S")}
+    return {"ok": True, "app": "dk-tamagotchi", "version": VERSION, "time": time.strftime("%Y-%m-%d %H:%M:%S")}
+
+
+@app.post("/api/ping")
+def ping():
+    """앱 창이 살아 있다는 신호. 창을 닫으면 이 신호가 끊긴다."""
+    WINDOW_SEEN.set()
+    return {"ok": True}
 
 
 @app.post("/api/feed")
@@ -203,7 +226,7 @@ def index():
 
 @app.get("/gallery")
 def gallery():
-    """다섯 친구 × 여섯 단계 도감."""
+    """세 캐릭터 × 여섯 단계 도감."""
     return FileResponse(STATIC_DIR / "gallery.html")
 
 
@@ -212,35 +235,221 @@ def not_found(request, exc):  # noqa: ARG001
     return JSONResponse({"detail": "없는 주소예요."}, status_code=404)
 
 
-def _open_browser_later(url: str, delay: float = 1.2) -> None:
-    def run() -> None:
-        time.sleep(delay)
+# ---------------------------------------------------------------- 창 모드 도우미
+def log(message: str) -> None:
+    """pythonw(콘솔 없음)에서도 남도록 파일에도 적는다."""
+    stamp = time.strftime("%Y-%m-%d %H:%M:%S")
+    line = f"[{stamp}] {message}"
+    print(line, flush=True)
+    try:
+        with (ROOT / "dk-tamagotchi.log").open("a", encoding="utf-8") as handle:
+            handle.write(line + "\n")
+    except OSError:
+        pass
+
+
+def alert(message: str) -> None:
+    """콘솔이 없을 때도 사용자가 알 수 있게 윈도우 메시지 창을 띄운다."""
+    log(message)
+    if os.name == "nt":
         try:
-            webbrowser.open(url)
+            import ctypes
+
+            ctypes.windll.user32.MessageBoxW(None, message, "DK-Tamagotchi-AI", 0x10)
         except Exception:
             pass
 
-    threading.Thread(target=run, daemon=True).start()
+
+def find_browser() -> tuple[str, str] | None:
+    """엣지/크롬 실행 파일을 찾는다. (이름, 경로) 또는 None."""
+    if os.name == "nt":
+        local = os.environ.get("LOCALAPPDATA", "")
+        for name, exe, hints in (
+            (
+                "Edge",
+                "msedge.exe",
+                [
+                    Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) / "Microsoft/Edge/Application",
+                    Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Microsoft/Edge/Application",
+                    Path(local) / "Microsoft/Edge/Application" if local else None,
+                ],
+            ),
+            (
+                "Chrome",
+                "chrome.exe",
+                [
+                    Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Google/Chrome/Application",
+                    Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) / "Google/Chrome/Application",
+                    Path(local) / "Google/Chrome/Application" if local else None,
+                ],
+            ),
+        ):
+            for base in hints:
+                if base is None:
+                    continue
+                candidate = base / exe
+                if candidate.exists():
+                    return name, str(candidate)
+        return None
+    for name, exe in (
+        ("Chrome", "google-chrome"),
+        ("Chromium", "chromium"),
+        ("Chromium", "chromium-browser"),
+        ("Edge", "microsoft-edge"),
+    ):
+        found = shutil.which(exe)
+        if found:
+            return name, found
+    return None
+
+
+def open_app_window(url: str) -> subprocess.Popen | None:
+    """가벼운 앱 창(--app)으로 연다. 전용 프로필을 써서 창을 닫으면 프로세스가 끝난다."""
+    found = find_browser()
+    if not found:
+        return None
+    _, exe = found
+    base = Path(os.environ.get("LOCALAPPDATA") or Path.home() / ".cache")
+    profile = base / "DkTamagotchi" / "app-window"
+    try:
+        profile.mkdir(parents=True, exist_ok=True)
+        args = [
+            exe,
+            f"--app={url}",
+            f"--window-size={WINDOW_SIZE[0]},{WINDOW_SIZE[1]}",
+            f"--user-data-dir={profile}",
+            "--no-first-run",
+            "--no-default-browser-check",
+            "--disable-features=Translate",
+        ]
+        log(f"앱 창을 엽니다: {exe}")
+        return subprocess.Popen(
+            args,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            stdin=subprocess.DEVNULL,
+        )
+    except OSError as exc:
+        log(f"앱 창을 열지 못했습니다: {exc}")
+        return None
+
+
+def open_ui(url: str, mode: str = "auto") -> subprocess.Popen | None:
+    """mode: auto(앱 창 → 실패하면 기본 브라우저), browser, none."""
+    if mode == "none":
+        return None
+    if mode in ("auto", "window"):
+        proc = open_app_window(url)
+        if proc is not None:
+            return proc
+    try:
+        webbrowser.open(url)
+    except Exception as exc:  # 브라우저를 못 열어도 서버는 살아 있게
+        log(f"브라우저를 열지 못했습니다: {exc}")
+    return None
+
+
+def ui_after_ready(url: str, mode: str) -> None:
+    """서버가 응답할 때까지 기다렸다가 창을 연다 (연결 거부 화면 방지)."""
+    for _ in range(80):
+        if probe_server(url, timeout=0.4) is not None:
+            break
+        time.sleep(0.25)
+    proc = open_ui(url, mode)
+    if proc is not None:
+        watch_window(proc)
+
+
+def watch_window(proc: subprocess.Popen) -> None:
+    """앱 창이 닫히면 서버를 내린다. 창이 한 번도 화면에 오지 않았다면 건드리지 않는다."""
+    try:
+        proc.wait()
+    except Exception:
+        return
+    if not WINDOW_SEEN.is_set():  # 창이 안 떴거나 바로 실패한 경우 — 서버는 유지
+        log("앱 창 프로세스가 일찍 끝났지만 화면 신호가 없어 서버를 유지합니다.")
+        return
+    log("앱 창을 닫아 서버를 종료합니다.")
+    time.sleep(0.4)
+    try:
+        engine.close()
+    finally:
+        os._exit(0)
+
+
+def probe_server(url: str, timeout: float = 1.5) -> dict | None:
+    """같은 포트에 DK 서버가 이미 떠 있는지 확인한다."""
+    try:
+        with urllib.request.urlopen(url + "/api/health", timeout=timeout) as res:
+            data = json.loads(res.read().decode("utf-8"))
+        if isinstance(data, dict) and data.get("ok"):
+            return data
+    except Exception:
+        return None
+    return None
+
+
+def ensure_streams() -> None:
+    """pythonw(콘솔 없음)에서는 stdout/stderr 가 None 이라 로그 파일로 돌린다."""
+    if sys.stdout is not None and sys.stderr is not None:
+        return
+    try:
+        stream = (ROOT / "dk-tamagotchi.log").open("a", encoding="utf-8", buffering=1)
+    except OSError:
+        return
+    if sys.stdout is None:
+        sys.stdout = stream
+    if sys.stderr is None:
+        sys.stderr = stream
 
 
 def main() -> None:
+    ensure_streams()
     parser = argparse.ArgumentParser(description="DK-Tamagotchi-AI")
     parser.add_argument("--host", default=HOST)
     parser.add_argument("--port", type=int, default=PORT)
-    parser.add_argument("--no-open", action="store_true", help="브라우저를 열지 않습니다")
+    parser.add_argument("--no-open", action="store_true", help="창을 열지 않습니다")
+    parser.add_argument("--browser", action="store_true", help="기본 브라우저 탭으로 엽니다")
+    parser.add_argument("--window", action="store_true", help="앱 창으로 엽니다(기본)")
+    parser.add_argument("--fresh", action="store_true", help="이미 켜져 있어도 새로 띄웁니다")
     args = parser.parse_args()
+
+    mode = "none" if args.no_open else ("browser" if args.browser else "window")
     url = f"http://{args.host}:{args.port}"
-    if not args.no_open:
-        _open_browser_later(url)
-    print("=" * 52)
-    print(" 🥚 DK-Tamagotchi-AI  v0.2")
-    print(f" 주소: {url}")
-    print(f" 파라미터: {engine.model.num_params():,}개 · 어휘: {tokenizer.vocab_size}개")
-    print(f" CPU 스레드: {engine.num_threads}  (끄려면 Ctrl+C)")
-    print("=" * 52)
+
+    # 이미 켜져 있으면 새 서버를 만들지 않고 창만 다시 연다 (포트 충돌 없음)
+    if not args.fresh:
+        running = probe_server(url)
+        if running is not None:
+            log(f"이미 실행 중인 서버를 찾았습니다: {url}")
+            open_ui(url, mode)
+            return
+
+    if mode != "none":
+        threading.Thread(target=ui_after_ready, args=(url, mode), daemon=True).start()
+
+    log("=" * 52)
+    log(f" 🗡️  DK-Tamagotchi-AI  v{VERSION}")
+    log(f" 주소: {url}")
+    log(f" 파라미터: {engine.model.num_params():,}개 · 어휘: {tokenizer.vocab_size}개")
+    log(f" CPU 스레드: {engine.num_threads}  (끄려면 창을 닫거나 Ctrl+C)")
+    log("=" * 52)
+
     import uvicorn
 
-    uvicorn.run(app, host=args.host, port=args.port, log_level="warning")
+    try:
+        uvicorn.run(app, host=args.host, port=args.port, log_level="warning")
+    except OSError as exc:
+        alert(
+            f"포트 {args.port} 을(를) 열 수 없습니다.\n"
+            f"{exc}\n\n"
+            "이미 다른 프로그램이 쓰고 있다면 DK_PORT 를 바꿔 실행해 주세요."
+        )
+        raise SystemExit(1)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        log("서버를 종료합니다.")
 
 
 if __name__ == "__main__":

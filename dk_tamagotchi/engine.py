@@ -16,7 +16,13 @@ from pathlib import Path
 
 import torch
 
-from .characters import DEFAULT_SPECIES, find_species, normalize_species, species_list
+from .characters import (
+    DEFAULT_SPECIES,
+    find_species,
+    normalize_species,
+    species_list,
+    theme_for,
+)
 from .data import (
     DEFAULT_DATASET,
     DatasetError,
@@ -41,7 +47,7 @@ STAGES = [
     },
     {
         "key": "babble",
-        "emoji": "🍼",
+        "emoji": "🪶",
         "name": "옹알이",
         "min": 3.2,
         "max": 4.0,
@@ -49,7 +55,7 @@ STAGES = [
     },
     {
         "key": "first_word",
-        "emoji": "🌱",
+        "emoji": "📜",
         "name": "첫 단어",
         "min": 2.6,
         "max": 3.2,
@@ -57,7 +63,7 @@ STAGES = [
     },
     {
         "key": "two_words",
-        "emoji": "🌿",
+        "emoji": "🗡️",
         "name": "두 단어",
         "min": 2.0,
         "max": 2.6,
@@ -65,7 +71,7 @@ STAGES = [
     },
     {
         "key": "sentence",
-        "emoji": "🌸",
+        "emoji": "⚔️",
         "name": "문장",
         "min": 1.6,
         "max": 2.0,
@@ -73,7 +79,7 @@ STAGES = [
     },
     {
         "key": "talk_back",
-        "emoji": "⭐",
+        "emoji": "👑",
         "name": "말대꾸",
         "min": 0.0,
         "max": 1.6,
@@ -509,7 +515,7 @@ class TamagotchiEngine:
         return {"ok": True, "initial_loss": round(self.initial_loss, 4)}
 
     # ------------------------------------------------------------------
-    # 캐릭터(동숲 주민 종)
+    # 캐릭터(종) — 고른 캐릭터에 따라 무대 배경(theme)이 바뀐다
     def characters(self) -> list[dict]:
         return species_list()
 
@@ -544,7 +550,7 @@ class TamagotchiEngine:
         if busy:
             return {"key": "eating", "emoji": "📚", "label": "공부 중", "line": "지금 공부 중이야..."}
         if loss > 4.0:
-            return {"key": "hungry", "emoji": "🍼", "label": "배고파", "line": "밥 줘..."}
+            return {"key": "hungry", "emoji": "🍖", "label": "배고파", "line": "밥 줘..."}
         if idle > 600:
             return {"key": "sleepy", "emoji": "😴", "label": "졸려", "line": "쿨쿨..."}
         return {"key": "calm", "emoji": "🙂", "label": "평온", "line": "기분 좋아"}
@@ -617,6 +623,7 @@ class TamagotchiEngine:
                 "uptime_s": int(time.time() - self.started_at),
                 "device": "cpu",
                 "character": self.character,
+                "character_theme": theme_for(self.character),
                 "vocab": self.tokenizer.describe(),
             }
         data["checkpoints"] = self.list_checkpoints()
@@ -638,6 +645,7 @@ class TamagotchiEngine:
                     "initial_loss": self.initial_loss,
                     "dataset": self.dataset_name,
                     "character": self.character,
+                "character_theme": theme_for(self.character),
                     "num_threads": self.num_threads,
                     "history": self.history[-2000:],
                     "milestones_done": sorted(self.milestones_done),

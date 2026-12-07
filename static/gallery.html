@@ -3,52 +3,56 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>DK-Tamagotchi-AI · 동숲 친구 도감</title>
+<title>DK-Tamagotchi-AI · 캐릭터 도감</title>
 <style>
-  :root { --wood-line: #ecd9b8; --cream: #fffaf0; }
+  :root { --line: #2a3140; --panel: #14171f; }
   * { box-sizing: border-box; }
   body {
     margin: 0; padding: 26px 22px 40px;
     font-family: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
-    color: #4a3a2e;
+    color: #e9e3d6;
     background:
-      radial-gradient(circle at 10% 0%, #ffe9cf 0%, transparent 42%),
-      radial-gradient(circle at 88% 4%, #dff3e6 0%, transparent 40%),
-      linear-gradient(180deg, #fff8ec, #f3fbef);
+      radial-gradient(circle at 10% -4%, rgba(201, 162, 39, 0.1) 0%, transparent 44%),
+      radial-gradient(circle at 88% 4%, rgba(215, 38, 61, 0.09) 0%, transparent 42%),
+      linear-gradient(180deg, #0b0d12, #10131a);
     background-attachment: fixed;
   }
-  h1 { font-size: 24px; margin: 0 0 4px; color: #5b4430; }
-  .sub { color: #a08b74; font-size: 13px; margin-bottom: 22px; }
-  h2 { font-size: 16px; margin: 30px 0 12px; color: #5b4430; }
-  .board { display: grid; grid-template-columns: 132px repeat(6, minmax(120px, 1fr)); gap: 10px; max-width: 1180px; }
-  .head { font-size: 12px; font-weight: 800; color: #7a6248; text-align: center; padding-bottom: 4px; }
-  .who { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; }
-  .who .name { font-weight: 800; font-size: 15px; }
-  .who .kind { font-size: 11px; color: #a08b74; }
-  .who .tag { font-size: 10px; color: #b8a58e; text-align: center; line-height: 1.3; }
+  h1 { font-size: 24px; margin: 0 0 4px; color: #e2c47c; }
+  .sub { color: #8e8779; font-size: 13px; margin-bottom: 22px; }
+  h2 { font-size: 16px; margin: 30px 0 12px; color: #e2c47c; }
+  .board { display: grid; grid-template-columns: 176px repeat(6, minmax(120px, 1fr)); gap: 10px; max-width: 1180px; }
+  .head { font-size: 12px; font-weight: 800; color: #b3a888; text-align: center; padding-bottom: 4px; }
+  .who { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-align: center; }
+  .who .name { font-weight: 800; font-size: 15px; color: #efe5cf; }
+  .who .kind { font-size: 11px; color: #9a8f77; }
+  .who .tag { font-size: 10px; color: #8a8272; line-height: 1.3; }
+  .who .theme { font-size: 9.5px; color: #c9a227; border: 1px solid #4a3d1a; border-radius: 999px; padding: 1px 7px; }
   .cell {
-    background: var(--cream); border: 2px solid var(--wood-line); border-radius: 18px;
-    box-shadow: 0 6px 16px rgba(176, 138, 92, 0.12); padding: 4px;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35); padding: 4px;
   }
   .cell svg { width: 100%; height: auto; display: block; }
   .moods { display: grid; grid-template-columns: repeat(5, minmax(150px, 1fr)); gap: 12px; max-width: 980px; }
   .moods .cell svg { max-height: 190px; }
-  .cap { font-size: 11px; color: #8a7355; text-align: center; padding: 2px 0 6px; }
-  .note { max-width: 980px; font-size: 12px; line-height: 1.7; color: #6f5a44; background: #fffdf7;
-    border: 2px dashed var(--wood-line); border-radius: 16px; padding: 14px 16px; margin-top: 26px; }
+  .cap { font-size: 11px; color: #a99c82; text-align: center; padding: 2px 0 6px; }
+  .note { max-width: 980px; font-size: 12px; line-height: 1.7; color: #c4bba8; background: #12151c;
+    border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; margin-top: 26px; }
+  .note b { color: #e2c47c; }
   @media (max-width: 900px) { .board { grid-template-columns: repeat(3, 1fr); } .who { align-items: flex-start; } }
 </style>
 </head>
 <body>
-<h1>🍃 동숲 친구 도감</h1>
-<div class="sub">다섯 친구 × 여섯 단계 · 기분마다 다른 표정 — DK-Tamagotchi-AI v0.2</div>
+<h1>🗡️ 캐릭터 도감</h1>
+<div class="sub">세 캐릭터 × 여섯 단계 · 기분마다 다른 표정 — DK-Tamagotchi-AI v0.3</div>
 <div class="board" id="board"></div>
-<h2>기분별 표정 (곰돌 · 문장 단계)</h2>
+<h2>기분별 표정 (광마 · 말대꾸 단계)</h2>
 <div class="moods" id="moods"></div>
 <div class="note">
-  <b>단계마다 소품이 하나씩 늘어나요.</b> 알(종마다 다른 무늬) → 옹알이(깨진 알껍질 모자 + 턱받이) →
-  첫 단어(목도리) → 두 단어(털모자, 토실은 리본) → 문장(나뭇잎 머리핀 + 책) → 말대꾸(왕관 + 마이크).
-  기분이 바뀌면 눈·입 모양과 음표(♪)·하트(♥)·반짝이(★)·땀방울(💧)·잠(Z) 이모션이 함께 바뀝니다.
+  <b>단계마다 모습이 자랍니다.</b> 알(광마는 검은 기운의 알, 드래곤은 용암 무늬 알, 고양이는 발도장 알) →
+  옹알이(어린 수련생 · 해츨링 · 껍질 모자) → 첫 단어(목검 · 어린 용 · 목도리) →
+  두 단어(흑색 도포 · 날개 · 털모자) → 문장(장검과 검기 · 넓은 날개와 불꽃 · 책) →
+  말대꾸(천마의 위엄과 술병 · 에인션트 드래곤과 금화 더미 · 왕관).
+  기분이 바뀌면 눈·입 모양과 이모션(불티 · 검기 · 반짝이 · 잠)이 함께 바뀝니다.
 </div>
 <script src="/static/characters.js"></script>
 <script>
@@ -60,13 +64,15 @@
   const moods = [["hungry", "배고파"], ["excited", "신남"], ["calm", "평온"], ["eating", "공부 중"], ["sleepy", "졸려"]];
   let html = '<div class="head"></div>' + stages.map(([, n]) => `<div class="head">${n}</div>`).join("");
   for (const sp of Object.values(D.SPECIES_ART)) {
+    const theme = (D.THEMES[sp.theme] || {}).label || "";
     html += `<div class="who"><div class="name">${sp.emoji} ${sp.name}</div>
-      <div class="kind">${sp.kind}</div><div class="tag">${sp.tagline}</div></div>`;
+      <div class="kind">${sp.kind}</div><div class="tag">${sp.tagline}</div>
+      <div class="theme">${theme}</div></div>`;
     for (const [key] of stages) html += `<div class="cell">${D.charSVG(sp.key, key, "calm")}</div>`;
   }
   document.getElementById("board").innerHTML = html;
   document.getElementById("moods").innerHTML = moods
-    .map(([k, n]) => `<div><div class="cap">${n}</div><div class="cell">${D.charSVG("bear", "sentence", k)}</div></div>`)
+    .map(([k, n]) => `<div><div class="cap">${n}</div><div class="cell">${D.charSVG("gwangma", "talk_back", k)}</div></div>`)
     .join("");
 </script>
 </body>

@@ -1,4 +1,4 @@
-/* DK-Tamagotchi-AI v0.1 — 화면 로직 */
+/* DK-Tamagotchi-AI v0.3 — 화면 로직 */
 "use strict";
 
 const $ = (id) => document.getElementById(id);
@@ -10,16 +10,33 @@ let lastMilestones = "";
 let lastReply = "";
 let animating = false;
 
-/* ------------------------------------------------ 친구(동숲 주민) 고르기 */
+/* ------------------------------------------------ 캐릭터 고르기 */
 const ART = window.DKCharacters;
 const FRIEND_STORE = "dk.friend";
 let friends = Object.keys(ART.SPECIES_ART).map((key) => ({
   key,
   ...{ name: ART.SPECIES_ART[key].name, kind: ART.SPECIES_ART[key].kind, tagline: "", emoji: ART.SPECIES_ART[key].emoji },
 }));
-let currentSpecies = localStorage.getItem(FRIEND_STORE) || "cat";
+let currentSpecies = localStorage.getItem(FRIEND_STORE) || "gwangma";
+if (!ART.SPECIES_ART[currentSpecies]) currentSpecies = "gwangma";
 let friendMeta = {};
 let friendSync = null; // 친구 저장 요청이 오가는 동안 화면을 되돌리지 않기 위한 표시
+
+function sceneOf(key) {
+  const sp = ART.SPECIES_ART[key];
+  return (sp && sp.theme) || "wuxia";
+}
+
+/* 캐릭터에 맞춰 무대 배경을 바꿉니다 */
+function applyScene(key) {
+  const stage = $("pet-stage");
+  if (!stage) return;
+  const theme = sceneOf(key);
+  stage.dataset.scene = theme;
+  const tag = $("stage-tag");
+  const meta = (ART.THEMES && ART.THEMES[theme]) || null;
+  if (tag && meta) tag.textContent = `${meta.emoji || ""} ${meta.label}`.trim();
+}
 
 function friendName(key) {
   return (friendMeta[key] && friendMeta[key].name) || (ART.SPECIES_ART[key] && ART.SPECIES_ART[key].name) || key;
@@ -65,14 +82,15 @@ async function chooseFriend(key, persist = true) {
     /* 저장소를 못 쓰는 브라우저는 서버(state.json)에만 남깁니다 */
   }
   renderFriendPills();
+  applyScene(key);
   renderCharacter(true);
   if (!persist) return;
   friendSync = key;
   try {
     await api("/api/character", { method: "POST", body: JSON.stringify({ species: key }) });
-    toast(`${friendName(key)}와(과) 함께 키울래요!`);
+    toast(`${friendName(key)}, 함께 키울래요!`);
   } catch (err) {
-    toast("친구 저장 실패: " + err.message);
+    toast("캐릭터 저장 실패: " + err.message);
   } finally {
     friendSync = null;
   }
@@ -87,10 +105,11 @@ async function loadFriends() {
       data.items.forEach((f) => (friendMeta[f.key] = f));
       if (data.current && ART.SPECIES_ART[data.current]) currentSpecies = data.current;
       if (!ART.SPECIES_ART[currentSpecies]) currentSpecies = data.items[0].key;
+      applyScene(currentSpecies);
       renderFriendPills();
     }
   } catch (err) {
-    console.warn("친구 목록을 못 읽었어요", err);
+    console.warn("캐릭터 목록을 못 읽었어요", err);
     renderFriendPills();
   }
 }
@@ -107,6 +126,7 @@ function renderCharacter(force = false) {
   wrap.dataset.species = currentSpecies;
   wrap.dataset.mood = st.mood.key;
   wrap.innerHTML = ART.charSVG(currentSpecies, st.stage.key, st.mood.key);
+  applyScene(currentSpecies);
   const stage = $("pet-stage");
   if (stage) {
     const busy = st.mood.key === "eating" || st.mood.key === "excited";
@@ -332,12 +352,12 @@ function drawChart(state) {
 
   // 단계 띠
   const bands = [
-    { min: 4.0, max: 5.0, color: "#fff6e6", label: "🥚 알" },
-    { min: 3.2, max: 4.0, color: "#fff1df", label: "🍼 옹알이" },
-    { min: 2.6, max: 3.2, color: "#fdf7e3", label: "🌱 첫 단어" },
-    { min: 2.0, max: 2.6, color: "#effaf1", label: "🌿 두 단어" },
-    { min: 1.6, max: 2.0, color: "#e9f8f5", label: "🌸 문장" },
-    { min: 1.1, max: 1.6, color: "#fdeef4", label: "⭐ 말대꾸" },
+    { min: 4.0, max: 5.0, color: "rgba(215, 38, 61, 0.09)", label: "🥚 알" },
+    { min: 3.2, max: 4.0, color: "rgba(201, 162, 39, 0.07)", label: "🪶 옹알이" },
+    { min: 2.6, max: 3.2, color: "rgba(201, 162, 39, 0.045)", label: "📜 첫 단어" },
+    { min: 2.0, max: 2.6, color: "rgba(127, 185, 162, 0.05)", label: "🗡️ 두 단어" },
+    { min: 1.6, max: 2.0, color: "rgba(127, 185, 162, 0.035)", label: "⚔️ 문장" },
+    { min: 1.1, max: 1.6, color: "rgba(255, 122, 42, 0.07)", label: "👑 말대꾸" },
   ];
   ctx.font = "11px system-ui, sans-serif";
   bands.forEach((band) => {
@@ -345,7 +365,7 @@ function drawChart(state) {
     const y2 = Y(band.min);
     ctx.fillStyle = band.color;
     ctx.fillRect(padL, y1, plotW, y2 - y1);
-    ctx.fillStyle = "#a08d7b";
+    ctx.fillStyle = "#9a937f";
     ctx.fillText(band.label, W - padR + 6, (y1 + y2) / 2 + 4);
   });
 
@@ -353,8 +373,8 @@ function drawChart(state) {
   const ticks = [0, 100, 500, 1000, 2000, 5000, 10000, 20000, 50000].filter(
     (t) => t <= xMax()
   );
-  ctx.strokeStyle = "#f1e6d8";
-  ctx.fillStyle = "#a08d7b";
+  ctx.strokeStyle = "#232936";
+  ctx.fillStyle = "#7d7869";
   ctx.lineWidth = 1;
   ticks.forEach((t) => {
     const x = X(t);
@@ -370,13 +390,13 @@ function drawChart(state) {
     ctx.moveTo(padL, y);
     ctx.lineTo(padL + plotW, y);
     ctx.stroke();
-    ctx.fillStyle = "#b8a695";
+    ctx.fillStyle = "#6f6a5e";
     ctx.fillText(v.toFixed(1), 8, y + 4);
   });
 
   // 마일스톤 표시
   ctx.setLineDash([4, 4]);
-  ctx.strokeStyle = "#ffcfa8";
+  ctx.strokeStyle = "rgba(201, 162, 39, 0.35)";
   state.milestones
     .filter((m) => m.done && m.step > 0)
     .forEach((m) => {
@@ -398,7 +418,7 @@ function drawChart(state) {
       if (i === 0) ctx.moveTo(x, y);
       else ctx.lineTo(x, y);
     });
-    ctx.strokeStyle = "rgba(240, 124, 60, 0.22)";
+    ctx.strokeStyle = "rgba(255, 122, 42, 0.2)";
     ctx.lineWidth = 1;
     ctx.stroke();
 
@@ -409,7 +429,7 @@ function drawChart(state) {
       if (i === 0) ctx.moveTo(x, y);
       else ctx.lineTo(x, y);
     });
-    ctx.strokeStyle = "#f07c3c";
+    ctx.strokeStyle = "#e0a35c";
     ctx.lineWidth = 2.4;
     ctx.lineJoin = "round";
     ctx.stroke();
@@ -417,14 +437,14 @@ function drawChart(state) {
     const last = history[history.length - 1];
     ctx.beginPath();
     ctx.arc(X(last[0]), Y(last[2]), 4, 0, Math.PI * 2);
-    ctx.fillStyle = "#f07c3c";
+    ctx.fillStyle = "#e0a35c";
     ctx.fill();
-    ctx.fillStyle = "#fff";
+    ctx.fillStyle = "#12151c";
     ctx.beginPath();
     ctx.arc(X(last[0]), Y(last[2]), 1.6, 0, Math.PI * 2);
     ctx.fill();
   } else {
-    ctx.fillStyle = "#b8a695";
+    ctx.fillStyle = "#7d7869";
     ctx.fillText("밥을 주면 곡선이 그려져요", padL + 16, padT + 30);
   }
 }
@@ -639,3 +659,6 @@ loadState().then(() => {
 setInterval(async () => {
   if (!document.hidden) await loadState();
 }, 900);
+setInterval(() => {
+  fetch("/api/ping", { method: "POST" }).catch(() => {});
+}, 2500);
