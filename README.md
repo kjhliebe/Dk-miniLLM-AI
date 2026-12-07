@@ -239,7 +239,7 @@ DK-Tamagotchi-AI/
 
 | 증상 | 해결 |
 | --- | --- |
-| `Python 이 없습니다` | Python 설치 후 PATH 체크, 창을 다시 열고 run.bat 재실행 |
+| `[ERROR] Python not found.` | Python 설치 후 PATH 체크, 창을 다시 열고 run.bat 재실행 |
 | 패키지 설치 실패 | 인터넷 확인. 사내망이면 `pip install torch --index-url https://download.pytorch.org/whl/cpu` |
 | 한글이 깨져 보임 | `.txt` 를 UTF-8 로 저장 (CP949 는 거부됩니다) |
 | 브라우저가 안 열림 | 직접 `http://127.0.0.1:5000` 접속 |
