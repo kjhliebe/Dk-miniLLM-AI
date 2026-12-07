@@ -5,7 +5,7 @@ cd /d "%~dp0"
 title DK-Tamagotchi-AI
 
 echo ============================================
-echo    DK-Tamagotchi-AI  v0.1
+echo    DK-Tamagotchi-AI  v0.2
 echo ============================================
 echo.
 

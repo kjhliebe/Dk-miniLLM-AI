@@ -16,6 +16,7 @@ from pathlib import Path
 
 import torch
 
+from .characters import DEFAULT_SPECIES, find_species, normalize_species, species_list
 from .data import (
     DEFAULT_DATASET,
     DatasetError,
@@ -151,6 +152,7 @@ class TamagotchiEngine:
         self.interview: dict = {"model": "백지", "created": None, "milestones": []}
         self.last_reply = ""
         self.last_prompt = ""
+        self.character = DEFAULT_SPECIES
         self.training_now = False
         self.started_at = time.time()
         self._stop = threading.Event()
@@ -506,6 +508,19 @@ class TamagotchiEngine:
         self.save_state()
         return {"ok": True, "initial_loss": round(self.initial_loss, 4)}
 
+    # ------------------------------------------------------------------
+    # 캐릭터(동숲 주민 종)
+    def characters(self) -> list[dict]:
+        return species_list()
+
+    def set_character(self, key: str) -> dict:
+        if find_species(key) is None:
+            raise ValueError(f"없는 캐릭터예요: {key}")
+        with self.lock:
+            self.character = normalize_species(key)
+        self.save_state()
+        return {"species": self.character, **(find_species(self.character) or {})}
+
     def set_num_threads(self, n: int) -> dict:
         n = int(max(1, min(n, os.cpu_count() or 8)))
         with self.lock:
@@ -527,7 +542,7 @@ class TamagotchiEngine:
         if busy and improving:
             return {"key": "excited", "emoji": "🔥", "label": "신남", "line": "맛있다! 더 줘!"}
         if busy:
-            return {"key": "eating", "emoji": "😋", "label": "먹는 중", "line": "냠냠냠..."}
+            return {"key": "eating", "emoji": "📚", "label": "공부 중", "line": "지금 공부 중이야..."}
         if loss > 4.0:
             return {"key": "hungry", "emoji": "🍼", "label": "배고파", "line": "밥 줘..."}
         if idle > 600:
@@ -601,6 +616,7 @@ class TamagotchiEngine:
                 "last_prompt": self.last_prompt,
                 "uptime_s": int(time.time() - self.started_at),
                 "device": "cpu",
+                "character": self.character,
                 "vocab": self.tokenizer.describe(),
             }
         data["checkpoints"] = self.list_checkpoints()
@@ -621,6 +637,7 @@ class TamagotchiEngine:
                     "loss_ema": self.loss_ema,
                     "initial_loss": self.initial_loss,
                     "dataset": self.dataset_name,
+                    "character": self.character,
                     "num_threads": self.num_threads,
                     "history": self.history[-2000:],
                     "milestones_done": sorted(self.milestones_done),
@@ -644,6 +661,9 @@ class TamagotchiEngine:
             return
         ckpt = payload.get("checkpoint")
         saved_history = payload.get("history", [])
+        if payload.get("character"):
+            with self.lock:
+                self.character = normalize_species(str(payload["character"]))
         if ckpt and (self.ckpt_dir / ckpt).exists():
             try:
                 self.load_checkpoint(ckpt)

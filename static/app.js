@@ -10,112 +10,112 @@ let lastMilestones = "";
 let lastReply = "";
 let animating = false;
 
-/* ------------------------------------------------------------------ 캐릭터 */
-const CHARS = {
-  egg: `
-  <svg viewBox="0 0 120 120" aria-label="알">
-    <g class="char-wobble">
-      <ellipse cx="60" cy="70" rx="34" ry="43" fill="#fffaf0" stroke="#e6d2ad" stroke-width="3.2"/>
-      <ellipse cx="47" cy="52" rx="9" ry="13" fill="#ffffff" opacity="0.95"/>
-      <circle cx="73" cy="57" r="4.2" fill="#f0ddba"/>
-      <circle cx="50" cy="80" r="3.2" fill="#f0ddba"/>
-      <circle cx="77" cy="88" r="5" fill="#f0ddba"/>
-      <circle cx="62" cy="45" r="2.8" fill="#f0ddba"/>
-      <circle cx="58" cy="99" r="3.4" fill="#f0ddba"/>
-      <path d="M42 40 l9 7 -7 4 8 6" fill="none" stroke="#e6d2ad" stroke-width="2.4"
-            stroke-linecap="round" stroke-linejoin="round"/>
-      <path class="sparkle" d="M92 34 l3 6 6 3 -6 3 -3 6 -3 -6 -6 -3 6 -3z" fill="#ffd166"/>
-    </g>
-  </svg>`,
-  babble: `
-  <svg viewBox="0 0 120 120" aria-label="옹알이">
-    <g class="char-bob">
-      <path d="M24 88 q0 22 36 22 q36 0 36 -22 l-9 -7 -8 9 -9 -9 -10 9 -10 -9 -9 9 -8 -9 z"
-            fill="#fffaf0" stroke="#e6d2ad" stroke-width="3"/>
-      <circle cx="60" cy="60" r="25" fill="#ffe57a" stroke="#e6c74b" stroke-width="3"/>
-      <path d="M55 35 q5 -9 10 -1" fill="none" stroke="#e6c74b" stroke-width="3" stroke-linecap="round"/>
-      <g class="blink" style="transform-origin:60px 57px">
-        <circle cx="51" cy="57" r="3.4" fill="#3b302a"/>
-        <circle cx="69" cy="57" r="3.4" fill="#3b302a"/>
-      </g>
-      <ellipse cx="60" cy="66" rx="5.2" ry="3.6" fill="#ff9f68"/>
-      <circle cx="44" cy="66" r="3.6" fill="#ffd166" opacity="0.7"/>
-      <circle cx="76" cy="66" r="3.6" fill="#ffd166" opacity="0.7"/>
-    </g>
-  </svg>`,
-  first_word: `
-  <svg viewBox="0 0 120 120" aria-label="첫 단어">
-    <g class="char-swing">
-      <circle cx="34" cy="82" r="13" fill="#8fd694" stroke="#4ea55f" stroke-width="2.8"/>
-      <circle cx="54" cy="86" r="14" fill="#a6e2a9" stroke="#4ea55f" stroke-width="2.8"/>
-      <circle cx="76" cy="80" r="15" fill="#8fd694" stroke="#4ea55f" stroke-width="2.8"/>
-      <circle cx="72" cy="52" r="18" fill="#a6e2a9" stroke="#4ea55f" stroke-width="3"/>
-      <g class="blink" style="transform-origin:72px 50px">
-        <circle cx="65" cy="50" r="3" fill="#2f3a2c"/>
-        <circle cx="79" cy="50" r="3" fill="#2f3a2c"/>
-      </g>
-      <path d="M67 59 q5 4.5 11 0" fill="none" stroke="#4ea55f" stroke-width="2.2" stroke-linecap="round"/>
-      <path d="M66 37 l-5 -10 M79 36 l5 -11" fill="none" stroke="#4ea55f" stroke-width="2.6" stroke-linecap="round"/>
-      <circle cx="60" cy="25" r="3.2" fill="#ff9f68"/>
-      <circle cx="85" cy="23" r="3.2" fill="#ff9f68"/>
-      <circle cx="44" cy="80" r="3.6" fill="#ffffff" opacity="0.55"/>
-      <circle cx="64" cy="90" r="3.6" fill="#ffffff" opacity="0.55"/>
-    </g>
-  </svg>`,
-  two_words: `
-  <svg viewBox="0 0 120 120" aria-label="두 단어">
-    <g class="char-hop">
-      <ellipse cx="60" cy="70" rx="29" ry="28" fill="#ffe57a" stroke="#e6c74b" stroke-width="3"/>
-      <path d="M33 62 q-9 10 1 18 q4 -6 2 -18z" fill="#ffd166" stroke="#e6c74b" stroke-width="2.4"/>
-      <path d="M87 62 q9 10 -1 18 q-4 -6 -2 -18z" fill="#ffd166" stroke="#e6c74b" stroke-width="2.4"/>
-      <path d="M53 38 q4 -9 8 -7 q3 -8 8 1 q5 -3 4 7z" fill="#ffe57a" stroke="#e6c74b" stroke-width="2.6"/>
-      <g class="blink" style="transform-origin:60px 66px">
-        <circle cx="51" cy="66" r="3.2" fill="#3b302a"/>
-        <circle cx="70" cy="66" r="3.2" fill="#3b302a"/>
-      </g>
-      <path d="M56 74 l5 5 5 -5z" fill="#ff9f68"/>
-      <path d="M52 98 l-6 8 M70 98 l6 8" fill="none" stroke="#e6a94b" stroke-width="3" stroke-linecap="round"/>
-      <circle cx="44" cy="74" r="4" fill="#ffb3c6" opacity="0.7"/>
-      <circle cx="78" cy="74" r="4" fill="#ffb3c6" opacity="0.7"/>
-    </g>
-  </svg>`,
-  sentence: `
-  <svg viewBox="0 0 120 120" aria-label="문장">
-    <g class="char-bob">
-      <ellipse cx="60" cy="72" rx="28" ry="27" fill="#fff6e0" stroke="#e0cba6" stroke-width="3"/>
-      <path d="M40 40 q0 -12 8 -12 q-1 -10 8 -8 q2 -9 10 -2 q8 -4 8 8 q7 2 3 14z"
-            fill="#ff8a7a" stroke="#e0695a" stroke-width="2.4"/>
-      <circle cx="60" cy="56" r="20" fill="#fff6e0" stroke="#e0cba6" stroke-width="2.6"/>
-      <g class="blink" style="transform-origin:60px 54px">
-        <circle cx="53" cy="54" r="3" fill="#3b302a"/>
-        <circle cx="68" cy="54" r="3" fill="#3b302a"/>
-      </g>
-      <path d="M56 62 l4 6 5 -6z" fill="#ffb340"/>
-      <circle cx="48" cy="63" r="3.4" fill="#ff8a7a" opacity="0.45"/>
-      <path d="M78 64 q10 6 2 16 q-6 -2 -8 -8z" fill="#f3e3c6" stroke="#e0cba6" stroke-width="2.2"/>
-      <path d="M50 98 l-5 7 M70 98 l5 7" fill="none" stroke="#e0a94b" stroke-width="3" stroke-linecap="round"/>
-    </g>
-  </svg>`,
-  talk_back: `
-  <svg viewBox="0 0 120 120" aria-label="말대꾸">
-    <g class="char-bob">
-      <path d="M32 96 q-12 4 -14 -6 q-2 -8 8 -8" fill="#8fd694" stroke="#4ea55f" stroke-width="2.6"/>
-      <ellipse cx="62" cy="74" rx="30" ry="25" fill="#8fd694" stroke="#4ea55f" stroke-width="3"/>
-      <path d="M62 49 q8 -2 14 2 l-6 -12 q-6 -4 -8 10z" fill="#6cc177" stroke="#4ea55f" stroke-width="2.4"/>
-      <circle cx="66" cy="52" r="20" fill="#a6e2a9" stroke="#4ea55f" stroke-width="3"/>
-      <path d="M50 34 l3 -9 6 7 M66 32 l4 -10 5 9 M80 36 l7 -7 1 10" fill="#6cc177" stroke="#4ea55f" stroke-width="2.2"/>
-      <g class="blink" style="transform-origin:66px 50px">
-        <circle cx="59" cy="50" r="3.2" fill="#22331f"/>
-        <circle cx="74" cy="50" r="3.2" fill="#22331f"/>
-      </g>
-      <path d="M56 59 q10 8 19 0" fill="none" stroke="#3d8a4b" stroke-width="2.6" stroke-linecap="round"/>
-      <circle cx="50" cy="58" r="3" fill="#ffb3c6" opacity="0.6"/>
-      <circle cx="82" cy="58" r="3" fill="#ffb3c6" opacity="0.6"/>
-      <path d="M52 97 l-6 8 M74 97 l6 8" fill="none" stroke="#4ea55f" stroke-width="3" stroke-linecap="round"/>
-    </g>
-  </svg>`,
-};
+/* ------------------------------------------------ 친구(동숲 주민) 고르기 */
+const ART = window.DKCharacters;
+const FRIEND_STORE = "dk.friend";
+let friends = Object.keys(ART.SPECIES_ART).map((key) => ({
+  key,
+  ...{ name: ART.SPECIES_ART[key].name, kind: ART.SPECIES_ART[key].kind, tagline: "", emoji: ART.SPECIES_ART[key].emoji },
+}));
+let currentSpecies = localStorage.getItem(FRIEND_STORE) || "cat";
+let friendMeta = {};
+let friendSync = null; // 친구 저장 요청이 오가는 동안 화면을 되돌리지 않기 위한 표시
 
+function friendName(key) {
+  return (friendMeta[key] && friendMeta[key].name) || (ART.SPECIES_ART[key] && ART.SPECIES_ART[key].name) || key;
+}
+
+function renderFriendPills() {
+  const box = $("friend-pills");
+  if (!box) return;
+  const signature = friends.map((f) => f.key).join(",");
+  if (box.dataset.signature !== signature) {
+    box.dataset.signature = signature;
+    box.innerHTML = friends
+      .map(
+        (f) => `<button class="friend-pill" type="button" data-species="${escapeHtml(f.key)}"
+          title="${escapeHtml(f.tagline || f.kind || f.name)}" aria-pressed="false">
+          <span class="pill-face">${ART.miniFace(f.key)}</span>
+          <span class="pill-name">${escapeHtml(f.name)}</span>
+        </button>`
+      )
+      .join("");
+    box.querySelectorAll(".friend-pill").forEach((btn) => {
+      btn.addEventListener("click", () => chooseFriend(btn.getAttribute("data-species")));
+    });
+  }
+  box.querySelectorAll(".friend-pill").forEach((btn) => {
+    const on = btn.getAttribute("data-species") === currentSpecies;
+    btn.classList.toggle("on", on);
+    btn.setAttribute("aria-pressed", on ? "true" : "false");
+  });
+  const hint = $("friend-hint");
+  if (hint) {
+    const meta = friendMeta[currentSpecies] || {};
+    hint.textContent = meta.tagline ? `${meta.kind || ""} · ${meta.tagline}` : "모습을 골라 보세요";
+  }
+}
+
+async function chooseFriend(key, persist = true) {
+  if (!ART.SPECIES_ART[key]) return;
+  currentSpecies = key;
+  try {
+    localStorage.setItem(FRIEND_STORE, key);
+  } catch (_) {
+    /* 저장소를 못 쓰는 브라우저는 서버(state.json)에만 남깁니다 */
+  }
+  renderFriendPills();
+  renderCharacter(true);
+  if (!persist) return;
+  friendSync = key;
+  try {
+    await api("/api/character", { method: "POST", body: JSON.stringify({ species: key }) });
+    toast(`${friendName(key)}와(과) 함께 키울래요!`);
+  } catch (err) {
+    toast("친구 저장 실패: " + err.message);
+  } finally {
+    friendSync = null;
+  }
+}
+
+async function loadFriends() {
+  try {
+    const data = await api("/api/characters");
+    if (Array.isArray(data.items) && data.items.length) {
+      friends = data.items;
+      friendMeta = {};
+      data.items.forEach((f) => (friendMeta[f.key] = f));
+      if (data.current && ART.SPECIES_ART[data.current]) currentSpecies = data.current;
+      if (!ART.SPECIES_ART[currentSpecies]) currentSpecies = data.items[0].key;
+      renderFriendPills();
+    }
+  } catch (err) {
+    console.warn("친구 목록을 못 읽었어요", err);
+    renderFriendPills();
+  }
+}
+
+function renderCharacter(force = false) {
+  const st = window.__state;
+  if (!st) return;
+  const wrap = $("char-wrap");
+  if (!wrap) return;
+  const key = `${currentSpecies}|${st.stage.key}|${st.mood.key}`;
+  if (!force && wrap.dataset.key === key) return;
+  wrap.dataset.key = key;
+  wrap.dataset.stage = st.stage.key;
+  wrap.dataset.species = currentSpecies;
+  wrap.dataset.mood = st.mood.key;
+  wrap.innerHTML = ART.charSVG(currentSpecies, st.stage.key, st.mood.key);
+  const stage = $("pet-stage");
+  if (stage) {
+    const busy = st.mood.key === "eating" || st.mood.key === "excited";
+    stage.classList.toggle("studying", busy);
+    stage.classList.toggle("hungry", st.mood.key === "hungry");
+  }
+}
+
+/* ------------------------------------------------ 캐릭터 (characters.js) */
 /* ------------------------------------------------------------------ UI 도우미 */
 let toastTimer = null;
 function toast(message) {
@@ -267,11 +267,16 @@ function renderState(state) {
     `어휘 ${state.vocab_size}개 · ${state.n_layer}층/${state.n_embd}차원`;
   renderLadder(state);
   renderInterview(state.milestones);
-
-  const charWrap = $("char-wrap");
-  if (charWrap.dataset.stage !== state.stage.key) {
-    charWrap.dataset.stage = state.stage.key;
-    charWrap.innerHTML = CHARS[state.stage.key] || CHARS.egg;
+  renderCharacter();
+  renderFriendPills();
+  if (!friendSync && state.character && ART.SPECIES_ART[state.character] && state.character !== currentSpecies) {
+    // 서버(state.json)에 저장된 친구가 있으면 그 친구로 이어서
+    currentSpecies = state.character;
+    try {
+      localStorage.setItem(FRIEND_STORE, currentSpecies);
+    } catch (_) {}
+    renderCharacter(true);
+    renderFriendPills();
   }
 
   const autoBtn = $("btn-auto");
@@ -616,9 +621,20 @@ function setup() {
 
 /* ------------------------------------------------------------------ 시작 */
 setup();
+renderFriendPills();
+loadFriends();
 loadDatasets();
 loadState().then(() => {
-  if (window.__state) $("threads").value = window.__state.num_threads;
+  if (!window.__state) return;
+  $("threads").value = window.__state.num_threads;
+  if (window.__state.character && ART.SPECIES_ART[window.__state.character]) {
+    currentSpecies = window.__state.character;
+    renderFriendPills();
+    renderCharacter(true);
+  }
+  if (window.__state.stage.key === "egg") {
+    setBubble(window.__state.mood.line, false);
+  }
 });
 setInterval(async () => {
   if (!document.hidden) await loadState();

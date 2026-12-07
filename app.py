@@ -28,7 +28,7 @@ if not STATIC_DIR.exists():  # 코드 폴더와 데이터 폴더를 분리했을
 PORT = int(os.environ.get("DK_PORT", "5000"))
 HOST = os.environ.get("DK_HOST", "127.0.0.1")
 
-app = FastAPI(title="DK-Tamagotchi-AI", version="0.1.0")
+app = FastAPI(title="DK-Tamagotchi-AI", version="0.2.0")
 engine = TamagotchiEngine(ROOT)
 tokenizer = engine.tokenizer
 
@@ -62,6 +62,10 @@ class DatasetBody(BaseModel):
 
 class SettingsBody(BaseModel):
     num_threads: int = Field(ge=1, le=64)
+
+
+class CharacterBody(BaseModel):
+    species: str = Field(min_length=1, max_length=24)
 
 
 # ---------------------------------------------------------------- API
@@ -153,6 +157,19 @@ def interview():
     return engine.interview_state()
 
 
+@app.get("/api/characters")
+def characters():
+    return {"items": engine.characters(), "current": engine.character}
+
+
+@app.post("/api/character")
+def select_character(body: CharacterBody):
+    try:
+        return engine.set_character(body.species)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
 @app.get("/api/tokenize")
 def tokenize(text: str = ""):
     ids = engine.tokenizer.encode(text[:200])
@@ -184,6 +201,12 @@ def index():
     return FileResponse(STATIC_DIR / "index.html")
 
 
+@app.get("/gallery")
+def gallery():
+    """다섯 친구 × 여섯 단계 도감."""
+    return FileResponse(STATIC_DIR / "gallery.html")
+
+
 @app.exception_handler(404)
 def not_found(request, exc):  # noqa: ARG001
     return JSONResponse({"detail": "없는 주소예요."}, status_code=404)
@@ -210,7 +233,7 @@ def main() -> None:
     if not args.no_open:
         _open_browser_later(url)
     print("=" * 52)
-    print(" 🥚 DK-Tamagotchi-AI  v0.1")
+    print(" 🥚 DK-Tamagotchi-AI  v0.2")
     print(f" 주소: {url}")
     print(f" 파라미터: {engine.model.num_params():,}개 · 어휘: {tokenizer.vocab_size}개")
     print(f" CPU 스레드: {engine.num_threads}  (끄려면 Ctrl+C)")
