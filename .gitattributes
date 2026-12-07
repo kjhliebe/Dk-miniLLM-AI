@@ -1,0 +1,3 @@
+# Normalize line endings: keep Windows batch files CRLF everywhere,
+# including in GitHub ZIP downloads (archive/refs/heads/main.zip).
+*.bat text eol=crlf
