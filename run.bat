@@ -32,7 +32,12 @@ if errorlevel 1 (
 
 echo [3/3] Starting in the background. The app window opens shortly.
 echo         This console closes by itself. Log: dk-tamagotchi.log
-start "" /b ".venv\Scripts\pythonw.exe" app.py
+if exist ".venv\Scripts\pythonw.exe" (
+    start "" /d "%~dp0" ".venv\Scripts\pythonw.exe" app.py
+) else (
+    rem Fallback: some Python builds ship no pythonw.exe; use python.exe minimized.
+    start "" /min /d "%~dp0" ".venv\Scripts\python.exe" app.py
+)
 exit /b 0
 
 :NOPYTHON

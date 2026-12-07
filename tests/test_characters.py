@@ -248,6 +248,10 @@ def test_run_bat_is_ascii_crlf_with_pythonw():
     assert "pythonw.exe" in text
     assert "start " in text
     assert "pip install" in text
+    # start /b 는 자식 프로세스를 cmd 콘솔에 묶어, 콘솔이 닫힐 때 함께 종료될 수 있다.
+    assert "start \"\" /b " not in text, "start /b 로 백그라운드 실행하면 안 됩니다"
+    assert 'if exist ".venv\\Scripts\\pythonw.exe"' in text, "pythonw.exe 존재 여부를 확인해야 합니다"
+    assert "/min" in text, "pythonw.exe 가 없을 때 python.exe 폴백(/min)이 필요합니다"
 
 
 def app_find_browser():
