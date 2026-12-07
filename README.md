@@ -40,7 +40,7 @@ python -m venv .venv
 pip install -r requirements.txt
 pip install pytest httpx        # 테스트용
 python app.py --no-open         # 브라우저 없이 실행
-python -m pytest -q             # 테스트 40개
+python -m pytest -q             # 테스트 53개
 ```
 
 ---
@@ -179,7 +179,7 @@ DK-Tamagotchi-AI/
 ├── snapshots/
 │   └── interview.json      마일스톤 인터뷰 기록
 ├── checkpoints/            저장한 모델 (git 제외)
-└── tests/                  pytest 40개
+└── tests/                  pytest 53개 (토크나이저·모델·엔진·API)
 ```
 
 ---
@@ -203,3 +203,6 @@ DK-Tamagotchi-AI/
 ---
 
 MIT License · 만든 사람: 김정훈 (@kjhliebe)
+
+> 참고: 이 코드는 GitHub 저장소 `kjhliebe/Dk-miniLLM-AI` 에 올려 두었습니다.
+> 프로젝트 이름은 DK-Tamagotchi-AI 이고, 폴더 이름은 자유롭게 바꿔도 됩니다.
