@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>DK-Tamagotchi-AI</title>
+<link rel="stylesheet" href="/static/style.css" />
+<link rel="icon" type="image/svg+xml" href="/static/favicon.svg" />
+</head>
+<body>
+<div class="app" id="app">
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">🥚</span>
+      <b>DK-Tamagotchi-AI</b>
+      <span class="ver">v0.1</span>
+    </div>
+    <div class="top-actions">
+      <button id="btn-shorts" class="chip" type="button">📱 9:16 쇼츠 뷰</button>
+      <button id="btn-help" class="chip" type="button">❔ 도움말</button>
+    </div>
+  </header>
+
+  <main class="grid">
+
+    <!-- 다마고치 -->
+    <section class="card pet">
+      <div class="pet-stage">
+        <div class="bubble" id="bubble">안녕! 나는 아직 알이야. 밥을 주면 조금씩 자랄 거야.</div>
+        <div class="char-wrap" id="char-wrap" data-stage=""></div>
+      </div>
+
+      <div class="stage-line">
+        <span id="stage-emoji">🥚</span>
+        <span id="stage-name">알</span>
+        <span id="stage-desc" class="muted">아직 아무것도 몰라요. 밥을 주세요.</span>
+      </div>
+      <div class="bar"><div class="bar-fill" id="bar-fill"></div></div>
+      <div class="ladder" id="ladder"></div>
+
+      <div class="stats">
+        <div><label>스텝</label><b id="stat-steps">0</b></div>
+        <div><label>Loss</label><b id="stat-loss">-</b></div>
+        <div><label>기분</label><b id="stat-mood">-</b></div>
+        <div><label>파라미터</label><b id="stat-params">-</b></div>
+      </div>
+
+      <div class="feed-row">
+        <button class="feed" type="button" data-steps="100">🍚 +100</button>
+        <button class="feed" type="button" data-steps="500">🍱 +500</button>
+        <button class="feed" type="button" data-steps="1000">🍗 +1000</button>
+      </div>
+      <div class="ctrl-row">
+        <button id="btn-auto" class="primary" type="button">▶ 자동 학습</button>
+        <button id="btn-save" type="button">💾 저장</button>
+        <button id="btn-reset" class="danger" type="button">🔄 초기화</button>
+      </div>
+    </section>
+
+    <!-- 말 걸기 -->
+    <section class="card chat">
+      <h2>말 걸기 <span class="muted small">아기 AI의 대답</span></h2>
+      <div class="chat-log" id="chat-log">
+        <div class="empty">아직 말을 걸지 않았어요. "안녕?" 이라고 해보세요.</div>
+      </div>
+      <div class="jamo-panel">
+        <div class="jamo-head">자모 조립 실시간</div>
+        <div class="jamo-raw" id="jamo-raw"></div>
+        <div class="jamo-arrow">↓ 조립</div>
+        <div class="jamo-text" id="jamo-text"></div>
+      </div>
+      <form id="chat-form" autocomplete="off">
+        <input id="chat-input" type="text" placeholder="안녕? 하고 말을 걸어 보세요" maxlength="120" />
+        <button type="submit">보내기</button>
+      </form>
+      <div class="slider-row">
+        <label for="temp">창의력</label>
+        <input id="temp" type="range" min="0" max="1.5" step="0.05" value="0.9" />
+        <span id="temp-val">0.90</span>
+      </div>
+    </section>
+
+    <!-- 그래프 + 인터뷰 -->
+    <section class="card chart">
+      <h2>Loss 추이 <span class="muted small">낮을수록 똑똑해져요</span></h2>
+      <canvas id="loss-chart" width="760" height="300"></canvas>
+      <h2>마일스톤 인터뷰 <span class="muted small">같은 질문, 자란 답</span></h2>
+      <div class="interview" id="interview">
+        <div class="muted small" style="padding:10px">아직 인터뷰가 없어요.</div>
+      </div>
+    </section>
+
+    <!-- 데이터 / 체크포인트 / 설정 -->
+    <section class="card data-card">
+      <h2>학습 데이터 <span class="muted small">data/ 폴더의 .txt</span></h2>
+      <div class="data-row">
+        <select id="dataset-select"></select>
+        <button id="btn-dataset" type="button">적용</button>
+      </div>
+      <label class="upload">📄 새 .txt 올리기
+        <input type="file" id="data-file" accept=".txt,text/plain" />
+      </label>
+      <div class="muted small" id="dataset-info">-</div>
+
+      <h2>체크포인트 <span class="muted small">저장/불러오기</span></h2>
+      <div class="data-row">
+        <button id="btn-ckpt" type="button" style="flex:1">💾 현재 상태 저장</button>
+      </div>
+      <div class="ckpt-list" id="ckpt-list"><div class="none">저장된 체크포인트가 없어요.</div></div>
+
+      <h2>설정</h2>
+      <div class="data-row">
+        <label class="small muted" for="threads">CPU 스레드</label>
+        <input id="threads" type="number" min="1" max="16" value="4" />
+        <button id="btn-threads" type="button">적용</button>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<div class="modal" id="modal">
+  <div class="box">
+    <h3>🥚 DK-Tamagotchi-AI 사용법</h3>
+    <ul>
+      <li><b>밥 주기</b>: +100 / +500 / +1000 스텝만큼 학습해요. Loss 가 내려가면 진화해요.</li>
+      <li><b>자동 학습</b>: 누를 때까지 계속 학습해요. 스텝이 쌓이면 100/500/1000/2000/5000/10000 스텝에서 자동 인터뷰 스냅샷이 저장돼요.</li>
+      <li><b>말 걸기</b>: 입력한 말 뒤에 아기 AI가 이어 말해요. 자모(ㅇㅏㄴ)가 글자(안)로 조립되는 과정이 실시간으로 보여요.</li>
+      <li><b>학습 데이터</b>: <code>data/</code> 폴더에 소설 <code>.txt</code>를 넣거나 웹에서 올리면 그 글로 학습해요.</li>
+      <li><b>초기화</b>: 알 상태(랜덤 초기화)로 돌아가요. 체크포인트 파일은 지워지지 않아요.</li>
+      <li><b>9:16 쇼츠 뷰</b>: 유튜브 쇼츠 녹화용 세로 화면이에요.</li>
+    </ul>
+    <p class="muted small">모델은 47만 파라미터의 백지 GPT예요. 사전학습 없이 CPU 만으로 학습해요.</p>
+    <p style="text-align:right"><button class="chip close" type="button">닫기</button></p>
+  </div>
+</div>
+
+<script src="/static/app.js"></script>
+</body>
+</html>

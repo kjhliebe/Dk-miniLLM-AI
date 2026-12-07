@@ -1,0 +1,9 @@
+# DK-Tamagotchi-AI 실행에 필요한 패키지
+# 윈도우에서는 pip install torch 로 CPU 버전이 설치됩니다.
+torch>=2.2
+fastapi>=0.110
+uvicorn[standard]>=0.27
+python-multipart>=0.0.9
+
+# 테스트까지 돌려 보려면:
+#   pip install pytest httpx

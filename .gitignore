@@ -1,0 +1,18 @@
+# 가상환경 / 파이썬 캐시
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# 실행 중에 만들어지는 파일
+state.json
+checkpoints/*.pt
+checkpoints/*.pth
+
+# 편집기 / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
