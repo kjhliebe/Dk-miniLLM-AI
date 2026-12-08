@@ -30,6 +30,13 @@ if errorlevel 1 (
     echo         Already installed.
 )
 
+rem Optional: pypdf is only used to read PDF books. Missing it never blocks startup.
+".venv\Scripts\python.exe" -c "import pypdf" >nul 2>nul
+if errorlevel 1 (
+    echo         Optional: installing pypdf for PDF books (skip if offline).
+    ".venv\Scripts\python.exe" -m pip install pypdf >nul 2>nul
+)
+
 echo [3/3] Starting in the background. The app window opens shortly.
 echo         This console closes by itself. Log: dk-tamagotchi.log
 if exist ".venv\Scripts\pythonw.exe" (
