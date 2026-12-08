@@ -12,6 +12,14 @@ dk-tamagotchi.log
 checkpoints/*.pt
 checkpoints/*.pth
 
+# 내 책장: 기본 책 한 권만 저장소에 올리고, 올린 책은 각자 PC 에만 둔다
+books/*
+!books/arduino_esp32_basics.txt
+
+# 가르치기로 적은 말 (각자 PC 의 내 기록)
+data/taught.txt
+data/taught.txt.*.bak
+
 # 편집기 / OS
 .vscode/
 .idea/

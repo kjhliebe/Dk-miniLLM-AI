@@ -5,5 +5,8 @@ fastapi>=0.110
 uvicorn[standard]>=0.27
 python-multipart>=0.0.9
 
+# 내 책장(RAG)에서 PDF 책을 읽을 때 (없으면 .txt/.md 만 동작합니다)
+pypdf>=3.9
+
 # 테스트까지 돌려 보려면:
 #   pip install pytest httpx

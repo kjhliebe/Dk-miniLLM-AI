@@ -69,18 +69,27 @@ def load_dataset(data_dir: Path, name: str) -> tuple[str, str]:
     return safe, text
 
 
+def decode_text_upload(
+    filename: str, content: bytes, suffixes: tuple[str, ...] = (".txt",), max_bytes: int = MAX_UPLOAD_BYTES
+) -> tuple[str, str]:
+    """올린 파일을 (안전한 파일명, 글) 로. UTF-8 이 아니면 CP949 도 시도한다."""
+    if len(content) > max_bytes:
+        raise DatasetError(f"파일이 너무 커요 (최대 {max_bytes // (1024 * 1024)}MB).")
+    name = Path(filename or "").name
+    if Path(name).suffix.lower() not in suffixes:
+        raise DatasetError(" ".join(f"`{s}`" for s in suffixes) + " 파일만 올릴 수 있어요.")
+    name = re.sub(r"[^\w가-힣.\- ]", "_", name).strip() or "upload" + suffixes[0]
+    for encoding in ("utf-8", "utf-8-sig", "cp949"):
+        try:
+            return name, content.decode(encoding)
+        except UnicodeDecodeError:
+            continue
+    raise DatasetError("UTF-8(또는 CP949) 텍스트 파일이 필요해요.")
+
+
 def save_upload(data_dir: Path, filename: str, content: bytes) -> dict:
     """웹 UI 로 올린 .txt 를 data/ 에 저장한다."""
-    if len(content) > MAX_UPLOAD_BYTES:
-        raise DatasetError("파일이 너무 커요 (최대 8MB).")
-    name = Path(filename).name
-    if not name.lower().endswith(".txt"):
-        raise DatasetError("`.txt` 파일만 올릴 수 있어요.")
-    name = re.sub(r"[^\w가-힣.\- ]", "_", name).strip() or "upload.txt"
-    try:
-        text = content.decode("utf-8")
-    except UnicodeDecodeError as exc:
-        raise DatasetError("UTF-8 로 저장된 .txt 파일이 필요해요.") from exc
+    name, text = decode_text_upload(filename, content)
     if len(clean_text(text)) < 200:
         raise DatasetError("학습하기에 글이 너무 짧아요. 200자 이상 넣어 주세요.")
     data_dir.mkdir(parents=True, exist_ok=True)

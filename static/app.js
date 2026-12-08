@@ -1,14 +1,19 @@
-/* DK-Tamagotchi-AI v0.3 — 화면 로직 */
+/* DK-Tamagotchi-AI v0.4 — 화면 로직 */
 "use strict";
 
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const fmt = (n) => (n === null || n === undefined ? "-" : Number(n).toLocaleString("ko-KR"));
+const nl2br = (text) => escapeHtml(text).replace(/\n/g, "<br>");
 
 let lastSteps = -1;
 let lastMilestones = "";
 let lastReply = "";
 let animating = false;
+let brain = "blank";
+let chatHistory = [];
+let booksSig = "";
+const BOOK_ICON = { ".pdf": "📕", ".md": "📄", ".txt": "📗" };
 
 /* ------------------------------------------------ 캐릭터 고르기 */
 const ART = window.DKCharacters;
@@ -192,7 +197,8 @@ function renderLadder(state) {
 }
 
 function renderInterview(milestones) {
-  const done = milestones.filter((m) => m.answers);
+  // 마일스톤이 10개까지 늘어나므로 최근 6개만 보여 준다 (가로 스크롤 방지)
+  const done = milestones.filter((m) => m.answers).slice(-6);
   const key = done.map((m) => m.step).join(",");
   if (key === lastMilestones) return;
   lastMilestones = key;
@@ -272,6 +278,235 @@ function renderCheckpoints(items) {
   });
 }
 
+/* ------------------------------------------------ ♾️ 무한 학습 */
+function renderInfinite(state) {
+  const cont = state.continuous || {};
+  const btn = $("btn-infinite");
+  if (!btn) return;
+  const on = !!cont.on;
+  btn.classList.toggle("on", on);
+  btn.setAttribute("aria-pressed", on ? "true" : "false");
+  $("infinite-sub").textContent = on ? `${fmt(cont.steps)}스텝 · ${fmt(cont.chunks)}묶음` : "꺼짐";
+  const status = $("infinite-status");
+  // 무한 학습 중에는 밥/자동 학습 버튼을 잠가 두 개가 서로 엇갈리지 않게 한다
+  [...document.querySelectorAll(".feed")].forEach((btn) => {
+    btn.disabled = on;
+    btn.title = on ? "무한 학습 중에는 밥 버튼을 쓸 수 없어요" : "";
+  });
+  const autoBtn = $("btn-auto");
+  if (autoBtn) {
+    autoBtn.disabled = on;
+    autoBtn.title = on ? "무한 학습 중에는 자동 학습을 쓸 수 없어요" : "";
+  }
+  if (on) {
+    const rate = cont.steps_per_min ? ` · 분당 ${Math.round(cont.steps_per_min)}스텝` : "";
+    status.innerHTML = `<b>${fmt(state.steps)}</b>스텝까지 자라는 중 · ${cont.chunk || 50}스텝씩${rate} · 자동 저장 ${fmt(cont.autosaves)}회`;
+  } else {
+    status.textContent = `켜면 손 안 대도 계속 자라요 (${cont.chunk || 50}스텝씩 · ${fmt(cont.autosave_every || 500)}스텝마다 자동 저장)`;
+  }
+}
+
+function renderEndless(state) {
+  const info = state.endless || {};
+  const line = $("endless-line");
+  if (!line) return;
+  if (!info.reached) {
+    line.hidden = true;
+    return;
+  }
+  line.hidden = false;
+  const best = info.best_loss != null ? ` · 최저 Loss ${Number(info.best_loss).toFixed(3)}` : "";
+  line.textContent = `👑 말대꾸 이후 ${fmt(info.steps_since)}스텝 더${best} · 계속 자라는 중`;
+}
+
+/* ------------------------------------------------ 🧠 두뇌 / 올라마 */
+function renderBrain(next) {
+  brain = next === "smart" ? "smart" : "blank";
+  [$("brain-blank"), $("brain-smart")].forEach((el) => el && el.classList.remove("on"));
+  const active = brain === "smart" ? $("brain-smart") : $("brain-blank");
+  if (active) {
+    active.classList.add("on");
+    active.setAttribute("aria-pressed", "true");
+  }
+  const other = brain === "smart" ? $("brain-blank") : $("brain-smart");
+  if (other) other.setAttribute("aria-pressed", "false");
+  const bar = $("ollama-bar");
+  if (bar) bar.classList.toggle("hidden", brain !== "smart");
+  const jamo = document.querySelector(".jamo-panel");
+  if (jamo) jamo.classList.toggle("hidden", brain === "smart");
+  const input = $("chat-input");
+  if (input) {
+    input.placeholder =
+      brain === "smart"
+        ? "똑똑한 모드: 무엇이든 물어보세요 (예: ESP32 PWM 핀?)"
+        : "안녕? 하고 말을 걸어 보세요";
+  }
+  const title = document.querySelector(".card.chat h2 .muted");
+  if (title) title.textContent = brain === "smart" ? "올라마 + 내 책장" : "아기 AI의 대답";
+}
+
+async function setBrain(next, persist = true) {
+  renderBrain(next);
+  if (brain === "smart") loadOllama();
+  if (!persist) return;
+  try {
+    await api("/api/brain", { method: "POST", body: JSON.stringify({ mode: brain }) });
+    toast(brain === "smart" ? "🧠 똑똑한 모드 (올라마 + 내 책장)" : "🥚 백지 모드 (내가 키운 아기 GPT)");
+  } catch (err) {
+    toast("두뇌 전환 실패: " + err.message);
+  }
+}
+
+async function loadOllama() {
+  const bar = $("ollama-bar");
+  const status = $("ollama-status");
+  const select = $("ollama-model");
+  if (!bar) return;
+  try {
+    const info = await api("/api/ollama");
+    const names = (info.models || []).map((m) => m.name);
+    const ok = !!info.online && names.length > 0;
+    bar.classList.toggle("ok", ok);
+    bar.classList.toggle("off", !ok);
+    status.textContent = info.message || (ok ? "올라마 준비됨" : "올라마를 찾지 못했어요");
+    status.title = [info.hint, info.host].filter(Boolean).join(" · ");
+    const current = info.model || names[0] || "";
+    select.innerHTML = names.length
+      ? names
+          .map((n) => `<option value="${escapeHtml(n)}"${n === current ? " selected" : ""}>${escapeHtml(n)}</option>`)
+          .join("")
+      : `<option value="">모델 없음</option>`;
+    select.disabled = !names.length;
+  } catch (err) {
+    bar.classList.remove("ok");
+    bar.classList.add("off");
+    status.textContent = "올라마 상태를 읽지 못했어요: " + err.message;
+  }
+}
+
+/* ------------------------------------------------ ✍️ 가르치기 */
+function renderTaught(taught) {
+  const box = $("teach-info");
+  if (!box || !taught) return;
+  if (!taught.chars) {
+    box.textContent = "아직 가르친 말이 없어요. 한 줄이라도 적어 보세요.";
+    return;
+  }
+  box.innerHTML =
+    `가르친 말 <b>${fmt(taught.lines)}</b>줄 · ${fmt(taught.chars)}자 → 학습 데이터 ${fmt(taught.dataset_chars)}자` +
+    (taught.recent && taught.recent.length ? `<br><span class="muted">최근: ${escapeHtml(taught.recent[taught.recent.length - 1]).slice(0, 60)}</span>` : "");
+}
+
+async function sendTeach(text) {
+  const value = (text || "").trim();
+  if (!value) {
+    toast("가르칠 문장을 적어 주세요");
+    return;
+  }
+  try {
+    const res = await api("/api/teach", { method: "POST", body: JSON.stringify({ text: value }) });
+    toast(`✍️ ${res.added_lines}줄 가르쳤어요 · 총 ${fmt(res.lines)}줄`);
+    $("teach-text").value = "";
+    renderTaught(res);
+    await loadState();
+  } catch (err) {
+    toast("가르치기 실패: " + err.message);
+  }
+}
+
+/* ------------------------------------------------ 📚 내 책장 */
+async function loadBooks() {
+  const box = $("books-list");
+  if (!box) return;
+  try {
+    const data = await api("/api/books");
+    renderBooks(data.items || [], data);
+  } catch (err) {
+    box.innerHTML = `<div class="none">책장을 읽지 못했어요: ${escapeHtml(err.message)}</div>`;
+  }
+}
+
+function renderBooks(items, summary) {
+  const box = $("books-list");
+  if (!box) return;
+  if (!items.length) {
+    box.innerHTML = `<div class="none">책장이 비었어요. .txt · .md · .pdf 를 올려 보세요.</div>`;
+  } else {
+    box.innerHTML = items
+      .map(
+        (b) => `<div class="book">
+        <span class="ico">${BOOK_ICON[b.suffix] || "📘"}</span>
+        <span class="meta"><b title="${escapeHtml(b.name)}">${escapeHtml(b.name)}</b>
+          <span class="${b.error ? "err" : ""}">${b.error ? "읽지 못한 파일" : `${fmt(b.chars)}자 · ${fmt(b.chunks)}구절`} · ${Math.max(1, Math.round(b.bytes / 1024))}KB</span></span>
+        <button type="button" data-del="${escapeHtml(b.name)}">지우기</button>
+      </div>`
+      )
+      .join("");
+    box.querySelectorAll("[data-del]").forEach((btn) =>
+      btn.addEventListener("click", () => deleteBook(btn.getAttribute("data-del")))
+    );
+  }
+  const info = $("books-info");
+  if (info && summary) info.textContent = `책 ${fmt(summary.count)}권 · 구절 ${fmt(summary.chunks)}개 · books/ 폴더`;
+}
+
+function renderBooksSig(summary) {
+  if (!summary) return;
+  const sig = (summary.names || []).join("|");
+  if (sig === booksSig) return;
+  booksSig = sig;
+  loadBooks();
+}
+
+async function deleteBook(name) {
+  if (!confirm(`책장에서 "${name}" 을 지울까요?\n파일이 books/ 폴더에서 삭제돼요.`)) return;
+  try {
+    await api("/api/books/delete", { method: "POST", body: JSON.stringify({ name }) });
+    toast(`🗑️ ${name} 지웠어요`);
+    booksSig = "";
+    await loadBooks();
+  } catch (err) {
+    toast("지우지 못했어요: " + err.message);
+  }
+}
+
+async function uploadBook(file) {
+  if (!file) return;
+  const form = new FormData();
+  form.append("file", file);
+  toast(`📚 ${file.name} 읽는 중…`);
+  try {
+    const res = await api("/api/books/upload", { method: "POST", body: form });
+    toast(`📚 ${res.book.name} 책장에 넣었어요 (${fmt(res.book.chunks)}구절)`);
+    booksSig = "";
+    await loadBooks();
+  } catch (err) {
+    toast("책 올리기 실패: " + err.message);
+  }
+}
+
+async function searchBooks() {
+  const q = $("books-query").value.trim();
+  const box = $("books-hits");
+  if (!q) {
+    box.innerHTML = "";
+    return;
+  }
+  try {
+    const data = await api(`/api/books/search?q=${encodeURIComponent(q)}&k=3`);
+    const hits = data.hits || [];
+    box.innerHTML = hits.length
+      ? hits
+          .map(
+            (h) => `<div class="hit"><b>${escapeHtml(h.book)}</b> · 점수 ${h.score}<br>${escapeHtml(h.text).slice(0, 180)}…</div>`
+          )
+          .join("")
+      : `<div class="muted">책장에서 못 찾았어요. 다른 낱말로 해보세요.</div>`;
+  } catch (err) {
+    box.innerHTML = `<div class="muted">찾지 못했어요: ${escapeHtml(err.message)}</div>`;
+  }
+}
+
 function renderState(state) {
   window.__state = state;
   $("stat-steps").textContent = fmt(state.steps);
@@ -289,6 +524,11 @@ function renderState(state) {
   renderInterview(state.milestones);
   renderCharacter();
   renderFriendPills();
+  renderInfinite(state);
+  renderEndless(state);
+  renderTaught(state.taught);
+  renderBrain(state.brain || brain);
+  renderBooksSig(state.books);
   if (!friendSync && state.character && ART.SPECIES_ART[state.character] && state.character !== currentSpecies) {
     // 서버(state.json)에 저장된 친구가 있으면 그 친구로 이어서
     currentSpecies = state.character;
@@ -370,7 +610,7 @@ function drawChart(state) {
   });
 
   // x축 격자
-  const ticks = [0, 100, 500, 1000, 2000, 5000, 10000, 20000, 50000].filter(
+  const ticks = [0, 100, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000].filter(
     (t) => t <= xMax()
   );
   ctx.strokeStyle = "#232936";
@@ -450,6 +690,58 @@ function drawChart(state) {
 }
 
 /* ------------------------------------------------------------------ 행동 */
+async function askSmart(prompt, log) {
+  animating = true;
+  const model = $("ollama-model").value || "";
+  log.insertAdjacentHTML("beforeend", `<div class="row ai pending"><b>🧠 똑똑이</b> 생각 중…</div>`);
+  log.scrollTop = log.scrollHeight;
+  setBubble("음… 책장을 뒤져 볼게.", false);
+  try {
+    const data = await api("/api/chat", {
+      method: "POST",
+      body: JSON.stringify({
+        prompt,
+        mode: "smart",
+        model,
+        temperature: 0.6,
+        history: chatHistory.slice(-6),
+      }),
+    });
+    log.querySelector(".pending")?.remove();
+    if (!data.ok) {
+      const hint = data.hint ? `<br><span class="muted">${escapeHtml(data.hint)}</span>` : "";
+      log.insertAdjacentHTML(
+        "beforeend",
+        `<div class="row sys"><b>🧠 똑똑한 모드가 잠깐 멈췄어요</b><br>${escapeHtml(data.error || "올라마에 연결하지 못했어요.")}${hint}</div>`
+      );
+      setBubble("올라마를 켜 줘!", false);
+      loadOllama();
+      log.scrollTop = log.scrollHeight;
+      return;
+    }
+    const books = [...new Set((data.sources || []).map((s) => s.book))];
+    const src = books.length
+      ? `<span class="src">📖 참고: ${books.map((b) => escapeHtml(b)).join(", ")}</span>`
+      : `<span class="src">📖 참고: 책장에 없음 (모델 지식으로 답했어요)</span>`;
+    log.insertAdjacentHTML(
+      "beforeend",
+      `<div class="row ai"><b>🧠 똑똑이</b> <span class="text">${nl2br(data.reply)}</span>${src}` +
+        (data.elapsed_s ? `<span class="src">⏱ ${data.elapsed_s}s · ${escapeHtml(data.model || "")}</span>` : "") +
+        `</div>`
+    );
+    chatHistory.push({ role: "user", content: prompt }, { role: "assistant", content: data.reply });
+    chatHistory = chatHistory.slice(-8);
+    lastReply = data.reply;
+    setBubble((data.reply || "…").slice(0, 80));
+  } catch (err) {
+    log.querySelector(".pending")?.remove();
+    log.insertAdjacentHTML("beforeend", `<div class="row sys">대답을 받지 못했어요: ${escapeHtml(err.message)}</div>`);
+  } finally {
+    animating = false;
+    log.scrollTop = log.scrollHeight;
+  }
+}
+
 async function loadState() {
   try {
     const state = await api("/api/state");
@@ -502,6 +794,81 @@ function setup() {
     }
   });
 
+  /* ♾️ 무한 학습 */
+  $("btn-infinite").addEventListener("click", async () => {
+    const btn = $("btn-infinite");
+    const on = !btn.classList.contains("on");
+    btn.disabled = true;
+    try {
+      const res = await api("/api/continuous", { method: "POST", body: JSON.stringify({ on }) });
+      toast(on ? "♾️ 무한 학습 시작 — 손 안 대도 계속 자라요" : "⏸ 무한 학습 정지 · 체크포인트에 저장했어요");
+      if (res.saved) toast(`💾 ${fmt(res.saved.steps)}스텝 저장`);
+      await loadState();
+    } catch (err) {
+      toast("무한 학습 전환 실패: " + err.message);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  /* 🧠 두뇌 전환 */
+  $("brain-blank").addEventListener("click", () => setBrain("blank"));
+  $("brain-smart").addEventListener("click", () => setBrain("smart"));
+  $("btn-ollama-refresh").addEventListener("click", () => {
+    loadOllama();
+    toast("올라마 다시 확인 중…");
+  });
+  $("ollama-model").addEventListener("change", async (e) => {
+    const name = e.target.value;
+    try {
+      await api("/api/ollama/model", { method: "POST", body: JSON.stringify({ name }) });
+      toast(`🧠 모델: ${name}`);
+    } catch (err) {
+      toast("모델 선택 실패: " + err.message);
+    }
+  });
+
+  /* ✍️ 가르치기 */
+  $("btn-teach").addEventListener("click", () => sendTeach($("teach-text").value));
+  $("teach-text").addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key === "Enter") sendTeach($("teach-text").value);
+  });
+  $("teach-file").addEventListener("change", async (event) => {
+    const file = event.target.files[0];
+    if (!file) return;
+    const form = new FormData();
+    form.append("file", file);
+    try {
+      const res = await api("/api/teach/upload", { method: "POST", body: form });
+      toast(`✍️ ${res.source} · ${res.added_lines}줄 가르쳤어요`);
+      renderTaught(res);
+      await loadState();
+    } catch (err) {
+      toast("가르치기 실패: " + err.message);
+    } finally {
+      event.target.value = "";
+    }
+  });
+
+  /* 📚 내 책장 */
+  $("book-file").addEventListener("change", async (event) => {
+    const file = event.target.files[0];
+    await uploadBook(file);
+    event.target.value = "";
+  });
+  $("btn-books-search").addEventListener("click", searchBooks);
+  $("books-query").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      searchBooks();
+    }
+  });
+  $("btn-books").addEventListener("click", () => {
+    $("card-books").scrollIntoView({ behavior: "smooth", block: "center" });
+    $("books-list").classList.add("flash");
+    setTimeout(() => $("books-list").classList.remove("flash"), 900);
+  });
+
   const saveCkpt = async () => {
     try {
       const res = await api("/api/checkpoints/save", {
@@ -525,6 +892,7 @@ function setup() {
       lastSteps = -1;
       lastMilestones = "";
       lastReply = "";
+      chatHistory = [];
       $("chat-log").innerHTML = "";
       await loadState();
     } catch (err) {
@@ -542,6 +910,10 @@ function setup() {
     log.querySelector(".empty")?.remove();
     log.insertAdjacentHTML("beforeend", `<div class="row me"><b>나</b> ${escapeHtml(prompt)}</div>`);
     log.scrollTop = log.scrollHeight;
+    if (brain === "smart") {
+      await askSmart(prompt, log);
+      return;
+    }
 
     animating = true;
     $("jamo-raw").textContent = "";
@@ -644,9 +1016,12 @@ setup();
 renderFriendPills();
 loadFriends();
 loadDatasets();
+loadOllama();
+loadBooks();
 loadState().then(() => {
   if (!window.__state) return;
   $("threads").value = window.__state.num_threads;
+  renderBrain(window.__state.brain || "blank");
   if (window.__state.character && ART.SPECIES_ART[window.__state.character]) {
     currentSpecies = window.__state.character;
     renderFriendPills();

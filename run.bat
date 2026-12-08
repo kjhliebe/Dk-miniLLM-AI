@@ -5,7 +5,7 @@ cd /d "%~dp0"
 title DK-Tamagotchi-AI
 
 rem ============================================================
-rem  DK-Tamagotchi-AI  v0.3  -  background launcher (no console)
+rem  DK-Tamagotchi-AI  v0.4  -  background launcher (no console)
 rem ============================================================
 
 where python >nul 2>nul

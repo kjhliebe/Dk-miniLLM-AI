@@ -3,12 +3,18 @@
 백지 모델을 띄워 두고, 밥을 줄 때마다(100/500/1000 스텝) 조금씩 자란다.
 Loss 가 내려가면 진화하고, 마일스톤마다 고정 질문 5개에 답한 모습을
 `snapshots/interview.json` 에 남긴다.
+
+v0.4 에서 더해진 것
+  ♾️ 무한 연속 학습 — 켜 두면 50스텝씩 끊어 쉬면서 끝없이 배우고, 500스텝마다 자동 저장.
+  ✍️ 가르치기 — 내가 쓴 문장을 `data/taught.txt` 에 쌓아 학습 데이터 뒤에 붙인다.
+  🧠 똑똑한 모드 — 올라마 + 내 책장(RAG) 으로 대답한다 (백지 모드는 그대로).
 """
 
 from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import threading
 import time
@@ -16,6 +22,8 @@ from pathlib import Path
 
 import torch
 
+from . import ollama as ollama_client
+from .bookshelf import Bookshelf
 from .characters import (
     DEFAULT_SPECIES,
     find_species,
@@ -26,6 +34,8 @@ from .characters import (
 from .data import (
     DEFAULT_DATASET,
     DatasetError,
+    clean_text,
+    decode_text_upload,
     encode_dataset,
     list_datasets,
     load_dataset,
@@ -87,7 +97,7 @@ STAGES = [
     },
 ]
 
-MILESTONES = [0, 100, 500, 1000, 2000, 5000, 10000]
+MILESTONES = [0, 100, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000]
 
 INTERVIEW_QUESTIONS = ["안녕?", "배고파", "오늘 어때?", "넌 누구야?", "잘 자"]
 
@@ -97,6 +107,17 @@ LEARNING_RATE = 1e-4
 EMA_ALPHA = 0.02
 INTERVIEW_TOKENS = 20
 HISTORY_KEEP = 20000
+
+# ♾️ 무한 연속 학습
+CONTINUOUS_CHUNK = 50  # 한 묶음에 학습할 스텝 (묶음 사이에 쉬어 UI/API 에 숨을 준다)
+CONTINUOUS_AUTOSAVE = 500  # 몇 스텝마다 체크포인트를 남길지
+CONTINUOUS_YIELD = 0.08  # 묶음 사이 쉬는 시간(초)
+AUTOSAVE_KEEP = 8  # 자동 저장본은 최근 몇 개만 남긴다
+AUTOSAVE_LABEL = "무한학습"
+AUTO_PREFIX = "auto_"  # 자동 저장 파일 이름 앞부분 (수동 저장과 구분)
+ENDLESS_LOSS = 1.6  # 👑 말대꾸 도달 기준 — 이 아래로 가면 '무한 성장' 구간
+
+TAUGHT_FILE = "taught.txt"  # 내가 가르친 말 모음 (data/ 아래)
 
 
 def stage_for(loss: float) -> dict:
@@ -145,6 +166,9 @@ class TamagotchiEngine:
         self.train_data: torch.Tensor = torch.zeros(1, dtype=torch.long)
         self.val_data: torch.Tensor = torch.zeros(1, dtype=torch.long)
         self.dataset_chars = 0
+        self._base_text = ""
+        self.taught_text = ""
+        self.taught_path = self.data_dir / TAUGHT_FILE
 
         self.steps = 0
         self.loss = 0.0
@@ -164,7 +188,27 @@ class TamagotchiEngine:
         self._stop = threading.Event()
         self._worker: threading.Thread | None = None
 
+        # ♾️ 무한 연속 학습 상태
+        self.continuous = False
+        self.continuous_chunks = 0
+        self.continuous_steps = 0
+        self.continuous_started_at = 0.0
+        self.continuous_saved_steps = 0
+        self.autosave_count = 0
+        self.last_autosave_step = 0
+        self._continuous_dirty = 0  # 다음 자동 저장까지 남은 스텝
+        self._ckpt_cache: dict[str, tuple] = {}  # 체크포인트 목록 캐시 (매 폴링마다 .pt 를 열지 않게)
+        self.endless_since: int | None = None
+        self.endless_best: float | None = None
+
+        # 🧠 두뇌 선택 (blank = 백지 GPT, smart = 올라마 + 내 책장)
+        self.brain = "blank"
+        self.ollama_model = ""
+        self.bookshelf = Bookshelf(self.root / "books")
+        self.bookshelf.ensure_starter(Path(__file__).resolve().parent.parent / "books")
+
         self.load_dataset(self.dataset_name, keep_model=True)
+        self._load_taught()
         self._restore_state()
         if not self.history:
             self._measure_initial_loss()
@@ -177,17 +221,112 @@ class TamagotchiEngine:
     # 데이터
     def load_dataset(self, name: str, keep_model: bool = True) -> dict:
         safe, text = load_dataset(self.data_dir, name)
-        ids = encode_dataset(text, self.tokenizer)
         with self.lock:
             self.dataset_name = safe
-            self.data = ids
-            self.train_data, self.val_data = split_train_val(ids, 0.02)
-            self.dataset_chars = len(text)
+            self._base_text = text
+            self._refresh_training_data()
+            chars, tokens, combined_chars = len(text), int(self.data.numel()), self.dataset_chars
         return {
             "name": safe,
-            "chars": len(text),
-            "tokens": int(ids.numel()),
+            "chars": chars,
+            "tokens": tokens,
+            "taught_chars": len(self.taught_text),
+            "total_chars": combined_chars,
         }
+
+    def _refresh_training_data(self) -> None:
+        """기본 데이터 + 내가 가르친 말을 이어 붙여 학습 텐서를 다시 만든다.
+
+        학습 도중에 불려도 되도록 lock 안에서만 부른다 (torch 텐서 교체는 원자적).
+        """
+        combined = self._base_text
+        taught = self.taught_text.strip()
+        if taught:
+            combined = f"{combined}\n\n{taught}\n"
+        ids = encode_dataset(combined, self.tokenizer)
+        self.data = ids
+        self.train_data, self.val_data = split_train_val(ids, 0.02)
+        self.dataset_chars = len(combined)
+
+    def _load_taught(self) -> None:
+        """data/taught.txt (내가 가르친 말) 을 읽어 학습 데이터에 붙인다."""
+        try:
+            raw = self.taught_path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            return
+        with self.lock:
+            self.taught_text = raw
+            if self._base_text:
+                self._refresh_training_data()
+
+    def teach(self, text: str, filename: str = "직접 쓴 문장") -> dict:
+        """내가 쓴 문장(여러 줄 가능)을 가르친다 — 파일에 쌓고 바로 학습 데이터에 붙인다."""
+        cleaned = clean_text(text or "")
+        if len(cleaned.strip()) < 2:
+            raise ValueError("가르칠 문장을 한 줄이라도 적어 주세요.")
+        if len(cleaned) > 200_000:
+            raise ValueError("한 번에 20만 자까지만 가르칠 수 있어요.")
+        return self._append_taught(cleaned, filename)
+
+    def teach_file(self, filename: str, content: bytes) -> dict:
+        """올린 .txt/.md 의 줄들을 가르친다."""
+        safe, text = decode_text_upload(filename, content, suffixes=(".txt", ".md"))
+        cleaned = clean_text(text or "")
+        if len(cleaned.strip()) < 2:
+            raise ValueError("가르칠 내용이 비어 있어요.")
+        return self._append_taught(cleaned, safe)
+
+    def _append_taught(self, cleaned: str, source: str) -> dict:
+        with self.lock:
+            existing = self.taught_text
+        combined = f"{existing.rstrip()}\n{cleaned}" if existing.strip() else cleaned
+        try:
+            self.data_dir.mkdir(parents=True, exist_ok=True)
+            self.taught_path.write_text(combined, encoding="utf-8")
+        except OSError as exc:
+            raise ValueError(f"가르친 말을 저장하지 못했어요: {exc}") from exc
+        added_lines = len([line for line in cleaned.splitlines() if line.strip()])
+        with self.lock:
+            self.taught_text = combined
+            if self._base_text:
+                self._refresh_training_data()
+            info = self.taught_info_unlocked()
+        return {"added_lines": added_lines, "source": source, **info}
+
+    def taught_info_unlocked(self) -> dict:
+        text = self.taught_text or ""
+        lines = [line for line in text.splitlines() if line.strip()]
+        with self.lock:
+            tokens = int(self.data.numel())
+            chars = self.dataset_chars
+        return {
+            "chars": len(text),
+            "lines": len(lines),
+            "recent": lines[-3:],
+            "dataset_chars": chars,
+            "dataset_tokens": tokens,
+        }
+
+    def taught_info(self) -> dict:
+        return self.taught_info_unlocked()
+
+    def clear_taught(self) -> dict:
+        """가르친 말을 비운다 (백업 파일을 남기고 원래 데이터로 돌아간다)."""
+        with self.lock:
+            text = self.taught_text
+        if not text.strip():
+            return {"cleared": False, "chars": 0}
+        backup = self.data_dir / f"{TAUGHT_FILE}.{int(time.time())}.bak"
+        try:
+            backup.write_text(text, encoding="utf-8")
+            self.taught_path.unlink(missing_ok=True)
+        except OSError as exc:
+            raise ValueError(f"가르친 말을 비우지 못했어요: {exc}") from exc
+        with self.lock:
+            self.taught_text = ""
+            if self._base_text:
+                self._refresh_training_data()
+        return {"cleared": True, "backup": backup.name, "chars": 0}
 
     def upload_dataset(self, filename: str, content: bytes) -> dict:
         info = save_upload(self.data_dir, filename, content)
@@ -206,6 +345,16 @@ class TamagotchiEngine:
         self._worker.start()
 
     def close(self) -> None:
+        """서버 종료 직전: 무한 학습 중이었다면 체크포인트를 남기고 워커를 멈춘다."""
+        with self.lock:
+            was_continuous = self.continuous
+            self.continuous = False
+        if was_continuous:
+            try:
+                self.save_checkpoint(label=f"{AUTOSAVE_LABEL} 종료 {self.steps}스텝", prefix=AUTO_PREFIX)
+                self._prune_autosaves()
+            except Exception as exc:
+                print(f"[engine] 종료 저장 실패: {exc}", flush=True)
         self._stop.set()
         self.save_state()
         if self._worker and self._worker.is_alive():
@@ -214,6 +363,16 @@ class TamagotchiEngine:
     def _loop(self) -> None:
         since_save = 0
         while not self._stop.is_set():
+            with self.lock:
+                running_continuous = self.continuous
+            if running_continuous:
+                # ♾️ 무한 학습: 한 묶음(기본 50스텝)만 달리고 잠깐 쉬어 UI/API 에 숨을 준다
+                finished = self._continuous_chunk()
+                for milestone in finished:
+                    self._run_interview(milestone)
+                self._stop.wait(CONTINUOUS_YIELD)
+                continue
+
             do_step = False
             with self.lock:
                 if self.pending > 0 or self.auto:
@@ -239,6 +398,113 @@ class TamagotchiEngine:
                     self.save_state()
             else:
                 self._stop.wait(0.03)
+
+    # ------------------------------------------------------------------
+    # ♾️ 무한 연속 학습
+    def _continuous_chunk(self) -> list[int]:
+        """한 묶음(CONTINUOUS_CHUNK) 만큼 학습한다. 완료한 마일스톤 목록을 돌려준다."""
+        finished: list[int] = []
+        done = 0
+        need_save = False
+        while done < CONTINUOUS_CHUNK and not self._stop.is_set():
+            with self.lock:
+                if not self.continuous:
+                    break
+            try:
+                finished.extend(self.train_step())
+            except Exception as exc:
+                with self.lock:
+                    self.continuous = False
+                    self.auto = False
+                print(f"[engine] 무한 학습 실패: {exc}", flush=True)
+                break
+            done += 1
+            with self.lock:
+                self.continuous_steps += 1
+                self._continuous_dirty += 1
+                if self._continuous_dirty >= CONTINUOUS_AUTOSAVE:
+                    self._continuous_dirty = 0
+                    need_save = True
+        if done:
+            with self.lock:
+                self.continuous_chunks += 1
+                steps = self.steps
+            if need_save:
+                try:
+                    self.save_checkpoint(label=f"{AUTOSAVE_LABEL} {steps}스텝", prefix=AUTO_PREFIX)
+                except Exception as exc:  # 저장이 실패해도 학습은 계속
+                    print(f"[engine] 자동 저장 실패: {exc}", flush=True)
+                else:
+                    with self.lock:
+                        self.autosave_count += 1
+                        self.last_autosave_step = steps
+                    self._prune_autosaves()
+        return finished
+
+    def set_continuous(self, on: bool) -> dict:
+        """♾️ 무한 학습 켜기/끄기. 끌 때는 지금 상태를 체크포인트로 남긴다."""
+        on = bool(on)
+        saved = None
+        with self.lock:
+            was_on = self.continuous
+            self.continuous = on
+            if on and not was_on:
+                self.auto = False  # 한 번에 하나의 학습기만 돌린다
+                self.continuous_started_at = time.time()
+                self.continuous_steps = 0
+                self.continuous_chunks = 0
+                self._continuous_dirty = 0
+                self.last_feed = time.time()
+        if was_on and not on:
+            try:
+                saved = self.save_checkpoint(label=f"{AUTOSAVE_LABEL} 정지 {self.steps}스텝", prefix=AUTO_PREFIX)
+                with self.lock:
+                    self.autosave_count += 1
+                    self.last_autosave_step = self.steps
+            except Exception as exc:
+                print(f"[engine] 정지 저장 실패: {exc}", flush=True)
+            else:
+                self._prune_autosaves()
+            with self.lock:
+                self.continuous_started_at = 0.0
+                self._continuous_dirty = 0
+            self.save_state()
+        return {"on": on, "saved": saved, **self.continuous_status()}
+
+    def continuous_status(self) -> dict:
+        with self.lock:
+            elapsed = time.time() - self.continuous_started_at if self.continuous_started_at else 0.0
+            steps = self.continuous_steps
+            rate = round(steps / (elapsed / 60), 1) if elapsed > 5 else 0.0
+            return {
+                "on": self.continuous,
+                "chunk": CONTINUOUS_CHUNK,
+                "autosave_every": CONTINUOUS_AUTOSAVE,
+                "chunks": self.continuous_chunks,
+                "steps": steps,
+                "elapsed_s": int(elapsed),
+                "steps_per_min": rate,
+                "autosaves": self.autosave_count,
+                "last_autosave_step": self.last_autosave_step,
+                "stage": stage_for(self.loss_ema or self.loss)["key"],
+                "endless": self.endless_since is not None,
+            }
+
+    def _prune_autosaves(self, keep: int = AUTOSAVE_KEEP) -> list[str]:
+        """자동 저장본이 너무 쌓이지 않게 오래된 것만 지운다 (수동 저장은 건드리지 않는다).
+
+        파일 이름이 `auto_step000500_...` 처럼 스텝 순서로 정렬되므로
+        무거운 .pt 를 열어 보지 않고 이름만으로 골라낸다.
+        """
+        autos = sorted(self.ckpt_dir.glob(f"{AUTO_PREFIX}*.pt"))
+        removed = []
+        for path in autos[:-keep] if keep > 0 else autos:
+            try:
+                path.unlink()
+                removed.append(path.name)
+            except OSError:
+                continue
+        return removed
 
     def _batch(self) -> tuple[torch.Tensor, torch.Tensor]:
         block = min(TRAIN_BLOCK, self.model.cfg.block_size)
@@ -288,11 +554,39 @@ class TamagotchiEngine:
             self.history.append([self.steps, round(value, 4), round(self.loss_ema, 4)])
             if len(self.history) > HISTORY_KEEP:
                 self.history = self.history[-HISTORY_KEEP:]
+            self._note_endless()
             for milestone in MILESTONES:
                 if self.steps >= milestone and milestone not in self.milestones_done:
                     self.milestones_done.add(milestone)
                     finished.append(milestone)
         return finished
+
+    def _note_endless(self) -> None:
+        """👑 말대꾸(Loss < 1.6) 이후에도 계속 자라는 구간을 기록한다 (lock 안에서 부른다)."""
+        value = self.loss_ema or self.loss
+        if value <= 0:
+            return
+        if value < ENDLESS_LOSS:
+            if self.endless_since is None:
+                self.endless_since = self.steps
+            self.endless_best = value if self.endless_best is None else min(self.endless_best, value)
+        elif self.endless_since is None:
+            self.endless_best = None
+
+    def endless_info(self) -> dict:
+        with self.lock:
+            since = self.endless_since
+            best = self.endless_best
+            steps = self.steps
+            loss_ema = self.loss_ema
+        return {
+            "reached": since is not None,
+            "since_step": since,
+            "best_loss": round(best, 4) if best else None,
+            "steps_since": (steps - since) if since is not None else 0,
+            "target": ENDLESS_LOSS,
+            "loss": round(loss_ema, 4),
+        }
 
     def feed(self, steps: int) -> dict:
         steps = int(max(1, min(steps, 20000)))
@@ -367,7 +661,23 @@ class TamagotchiEngine:
 
     # ------------------------------------------------------------------
     # 말 걸기
-    def chat(self, prompt: str, max_new_tokens: int = 32, temperature: float = 0.9) -> dict:
+    def chat(self, prompt: str, max_new_tokens: int = 32, temperature: float = 0.9,
+             mode: str | None = None, model: str | None = None,
+             history: list[dict] | None = None) -> dict:
+        """두뇌 선택에 따라 백지 모델 또는 똑똑한 모드(올라마+책장)로 대답한다."""
+        with self.lock:
+            default = self.brain
+        mode = (mode or default or "blank").strip().lower()
+        if mode == "smart":
+            return self.smart_chat(
+                prompt,
+                model=model,
+                temperature=max(0.0, min(float(temperature), 1.5)),
+                history=history,
+            )
+        return self._blank_chat(prompt, max_new_tokens, temperature)
+
+    def _blank_chat(self, prompt: str, max_new_tokens: int = 32, temperature: float = 0.9) -> dict:
         prompt = (prompt or "").strip()[:300]
         if not prompt:
             raise ValueError("말을 걸어 주세요.")
@@ -395,22 +705,144 @@ class TamagotchiEngine:
             self.last_reply = reply
             self.last_prompt = prompt
         return {
+            "mode": "blank",
+            "ok": True,
             "prompt": prompt,
             "reply": reply,
             "ids": new_ids,
             "labels": labels,
             "frames": frames,
+            "sources": [],
+            "books": [],
+            "model": "dk-baby-gpt",
             "temperature": temperature,
         }
 
     # ------------------------------------------------------------------
+    # 🧠 똑똑한 모드 — 올라마 + 내 책장(RAG)
+    def smart_chat(self, prompt: str, model: str | None = None, temperature: float = 0.6,
+                   history: list[dict] | None = None, top_k: int = 3) -> dict:
+        prompt = (prompt or "").strip()[:2000]
+        if not prompt:
+            raise ValueError("말을 걸어 주세요.")
+        context, hits = self.bookshelf.context(prompt, top_k=top_k)
+        sources = [
+            {"book": hit["book"], "score": hit["score"], "preview": hit["text"][:160]}
+            for hit in hits
+        ]
+        books = sorted({hit["book"] for hit in hits})
+        system = ollama_client.SYSTEM_PROMPT
+        if context:
+            system += f"\n\n[내 책장 참고]\n{context}"
+        else:
+            system += "\n\n[내 책장 참고] 없음 — 책장에 관련 구절이 없으니 네가 아는 범위에서만 답해."
+
+        with self.lock:
+            chosen = (model or self.ollama_model or "").strip()
+        if not chosen:
+            status = ollama_client.status()
+            if not status.get("online") or not status.get("models"):
+                return self._smart_failure(prompt, status.get("message", ""), status.get("hint", ""), sources, books, "")
+            chosen = status["models"][0]["name"]
+        try:
+            result = ollama_client.chat(
+                prompt,
+                model=chosen,
+                system=system,
+                history=history,
+                temperature=temperature,
+            )
+        except ollama_client.OllamaError as exc:
+            return self._smart_failure(prompt, exc.message, exc.hint, sources, books, chosen)
+        with self.lock:
+            self.last_reply = result["reply"]
+            self.last_prompt = prompt
+        return {
+            "mode": "smart",
+            "ok": True,
+            "prompt": prompt,
+            "reply": result["reply"],
+            "ids": [],
+            "labels": [],
+            "frames": [],
+            "sources": sources,
+            "books": books,
+            "model": result.get("model") or chosen,
+            "elapsed_s": result.get("elapsed_s", 0),
+            "eval_count": result.get("eval_count", 0),
+            "temperature": temperature,
+        }
+
+    @staticmethod
+    def _smart_failure(prompt: str, message: str, hint: str, sources: list[dict],
+                       books: list[str], model: str) -> dict:
+        """올라마가 없거나 느릴 때도 앱을 죽이지 않고 안내문을 돌려준다."""
+        return {
+            "mode": "smart",
+            "ok": False,
+            "prompt": prompt,
+            "reply": "",
+            "error": message or "올라마에 연결하지 못했어요.",
+            "hint": hint,
+            "ids": [],
+            "labels": [],
+            "frames": [],
+            "sources": sources,
+            "books": books,
+            "model": model,
+            "temperature": 0,
+        }
+
+    def set_brain(self, mode: str) -> dict:
+        """🥚 백지 모드 ↔ 🧠 똑똑한 모드 전환 (저장돼 다음에 열어도 유지)."""
+        raw = re.sub(r"[^0-9a-zA-Z가-힣]", "", (mode or "").lower())
+        if raw.startswith("blank") or "백지" in raw or raw == "egg":
+            mode = "blank"
+        elif raw.startswith("smart") or "똑똑" in raw or "올라마" in raw or "ollama" in raw:
+            mode = "smart"
+        else:
+            raise ValueError(f"없는 두뇌 모드예요: {mode}")
+        with self.lock:
+            self.brain = mode
+        self.save_state()
+        return {"brain": mode}
+
+    def ollama_status(self) -> dict:
+        status = ollama_client.status()
+        with self.lock:
+            selected = self.ollama_model
+            brain = self.brain
+        names = [m["name"] for m in status.get("models", [])]
+        if selected and names and selected not in names:
+            selected = ""
+        return {
+            **status,
+            "selected": selected,
+            "model": selected or status.get("model", ""),
+            "brain": brain,
+        }
+
+    def set_ollama_model(self, name: str) -> dict:
+        name = (name or "").strip()[:120]
+        if name:
+            status = ollama_client.status()
+            names = [m["name"] for m in status.get("models", [])]
+            if names and name not in names:
+                raise ValueError(f"설치되지 않은 모델이에요: {name} (`ollama list` 로 확인해 주세요)")
+        with self.lock:
+            self.ollama_model = name
+        self.save_state()
+        return {"model": name}
+
+    # ------------------------------------------------------------------
     # 체크포인트
-    def save_checkpoint(self, label: str = "", with_optimizer: bool = True) -> dict:
+    def save_checkpoint(self, label: str = "", with_optimizer: bool = True,
+                        prefix: str = "") -> dict:
         with self.model_lock:
             model_state = {k: v.detach().clone() for k, v in self.model.state_dict().items()}
             opt_state = self.optimizer.state_dict() if with_optimizer else None
         with self.lock:
-            name = f"step{self.steps:06d}_{int(time.time())}.pt"
+            name = f"{prefix}step{self.steps:06d}_{int(time.time())}.pt"
             payload = {
                 "model": model_state,
                 "optimizer": opt_state,
@@ -431,12 +863,26 @@ class TamagotchiEngine:
 
     def list_checkpoints(self) -> list[dict]:
         items = []
-        for path in sorted(self.ckpt_dir.glob("*.pt"), reverse=True):
+        cache = getattr(self, "_ckpt_cache", None)
+        if cache is None:
+            cache = self._ckpt_cache = {}
+        alive = set()
+        for path in sorted(self.ckpt_dir.glob("*.pt"), reverse=True)[:60]:
+            alive.add(path.name)
             try:
-                payload = torch.load(path, map_location="cpu", weights_only=False)
-                meta = payload.get("meta", {})
-            except Exception:
+                stat = path.stat()
+            except OSError:
                 continue
+            key = (stat.st_mtime_ns, stat.st_size)
+            cached = cache.get(path.name)
+            if cached is not None and cached[0] == key:
+                meta = cached[1]  # 매 폴링(0.9초)마다 5MB 씩 읽지 않게 캐시
+            else:
+                try:
+                    meta = torch.load(path, map_location="cpu", weights_only=False).get("meta", {})
+                except Exception:
+                    continue
+                cache[path.name] = (key, meta)
             items.append(
                 {
                     "name": path.name,
@@ -445,9 +891,12 @@ class TamagotchiEngine:
                     "dataset": meta.get("dataset", "?"),
                     "label": meta.get("label", ""),
                     "created": meta.get("created", ""),
-                    "size_mb": round(path.stat().st_size / 1e6, 2),
+                    "size_mb": round(stat.st_size / 1e6, 2),
                 }
             )
+        for gone in [name for name in cache if name not in alive]:
+            cache.pop(gone, None)
+        items.sort(key=lambda item: int(item["steps"]), reverse=True)
         return items[:40]
 
     def load_checkpoint(self, name: str) -> dict:
@@ -495,6 +944,11 @@ class TamagotchiEngine:
         with self.lock:
             self.auto = False
             self.pending = 0
+            self.continuous = False
+            self.continuous_started_at = 0.0
+            self.continuous_steps = 0
+            self.continuous_chunks = 0
+            self._continuous_dirty = 0
         with self.model_lock:
             self.model = build_model(self.tokenizer.vocab_size)
             self.optimizer = torch.optim.AdamW(
@@ -509,6 +963,8 @@ class TamagotchiEngine:
             self.interview = {"model": "백지", "created": None, "milestones": []}
             self.last_reply = ""
             self.last_prompt = ""
+            self.endless_since = None
+            self.endless_best = None
         self._measure_initial_loss()
         self._run_interview(0)
         self.save_state()
@@ -539,7 +995,7 @@ class TamagotchiEngine:
     # 상태
     def mood(self) -> dict:
         with self.lock:
-            busy = self.auto or self.pending > 0 or self.training_now
+            busy = self.auto or self.continuous or self.pending > 0 or self.training_now
             idle = time.time() - (self.last_feed or self.started_at)
             improving = len(self.history) > 30 and (
                 self.history[-1][2] < self.history[-30][2] - 0.005
@@ -566,6 +1022,7 @@ class TamagotchiEngine:
         return sampled
 
     def state(self) -> dict:
+        books = self.bookshelf.summary()  # 책장 파일은 lock 밖에서 읽는다 (큰 PDF 대비)
         with self.lock:
             loss = self.loss_ema or self.loss
             info = stage_progress(loss)
@@ -625,6 +1082,12 @@ class TamagotchiEngine:
                 "character": self.character,
                 "character_theme": theme_for(self.character),
                 "vocab": self.tokenizer.describe(),
+                "brain": self.brain,
+                "ollama_model": self.ollama_model,
+                "continuous": self.continuous_status(),
+                "endless": self.endless_info(),
+                "taught": self.taught_info_unlocked(),
+                "books": books,
             }
         data["checkpoints"] = self.list_checkpoints()
         return data
@@ -649,6 +1112,11 @@ class TamagotchiEngine:
                     "num_threads": self.num_threads,
                     "history": self.history[-2000:],
                     "milestones_done": sorted(self.milestones_done),
+                    "brain": self.brain,
+                    "ollama_model": self.ollama_model,
+                    "endless_since": self.endless_since,
+                    "endless_best": self.endless_best,
+                    "taught_chars": len(self.taught_text),
                     "updated": time.strftime("%Y-%m-%d %H:%M:%S"),
                 }
                 latest = sorted(self.ckpt_dir.glob("*.pt"))
@@ -672,6 +1140,15 @@ class TamagotchiEngine:
         if payload.get("character"):
             with self.lock:
                 self.character = normalize_species(str(payload["character"]))
+        with self.lock:
+            if payload.get("brain") in ("blank", "smart"):
+                self.brain = payload["brain"]
+            if isinstance(payload.get("ollama_model"), str):
+                self.ollama_model = payload["ollama_model"]
+            since = payload.get("endless_since")
+            self.endless_since = int(since) if isinstance(since, (int, float)) else None
+            best = payload.get("endless_best")
+            self.endless_best = float(best) if isinstance(best, (int, float)) and best else None
         if ckpt and (self.ckpt_dir / ckpt).exists():
             try:
                 self.load_checkpoint(ckpt)

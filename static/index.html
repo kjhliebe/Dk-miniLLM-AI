@@ -14,9 +14,10 @@
     <div class="brand">
       <span class="logo">🗡️</span>
       <b>DK-Tamagotchi-AI</b>
-      <span class="ver">v0.3</span>
+      <span class="ver">v0.4</span>
     </div>
     <div class="top-actions">
+      <button id="btn-books" class="chip" type="button">📚 내 책장</button>
       <button id="btn-shorts" class="chip" type="button">📱 9:16 쇼츠 뷰</button>
       <button id="btn-help" class="chip" type="button">❔ 도움말</button>
     </div>
@@ -401,6 +402,15 @@
         <button class="feed" type="button" data-steps="500">🍱 +500</button>
         <button class="feed" type="button" data-steps="1000">🍗 +1000</button>
       </div>
+      <div class="infinite-row">
+        <button id="btn-infinite" class="infinite" type="button" aria-pressed="false"
+                title="켜 두면 50스텝씩 끊어 쉬면서 끝없이 학습해요">
+          <span class="inf-icon">♾️</span>
+          <span class="inf-text"><b>무한 학습</b><small id="infinite-sub">꺼짐</small></span>
+        </button>
+        <div class="infinite-status" id="infinite-status">켜면 손 안 대도 계속 자라요 (50스텝씩 · 500스텝마다 자동 저장)</div>
+      </div>
+      <div class="endless-line" id="endless-line" hidden></div>
       <div class="ctrl-row">
         <button id="btn-auto" class="primary" type="button">▶ 자동 학습</button>
         <button id="btn-save" type="button">💾 저장</button>
@@ -411,6 +421,22 @@
     <!-- 말 걸기 -->
     <section class="card chat">
       <h2>말 걸기 <span class="muted small">아기 AI의 대답</span></h2>
+
+      <div class="brain-switch" role="group" aria-label="두뇌 선택">
+        <button class="brain-btn on" id="brain-blank" type="button" data-brain="blank" aria-pressed="true">
+          <b>🥚 백지 모드</b><small>46만 파라미터 · 내가 키운 아기 GPT</small>
+        </button>
+        <button class="brain-btn" id="brain-smart" type="button" data-brain="smart" aria-pressed="false">
+          <b>🧠 똑똑한 모드</b><small>올라마 + 내 책장(RAG)</small>
+        </button>
+      </div>
+      <div class="ollama-bar" id="ollama-bar">
+        <span class="ollama-dot" id="ollama-dot"></span>
+        <span class="ollama-text" id="ollama-status">올라마 상태 확인 중…</span>
+        <select id="ollama-model" aria-label="올라마 모델"></select>
+        <button id="btn-ollama-refresh" class="mini" type="button" title="올라마 다시 확인">↻</button>
+      </div>
+
       <div class="chat-log" id="chat-log">
         <div class="empty">아직 말을 걸지 않았어요. "안녕?" 이라고 해보세요.</div>
       </div>
@@ -453,6 +479,17 @@
       </label>
       <div class="muted small" id="dataset-info">-</div>
 
+      <h2>가르치기 <span class="muted small">내가 쓴 말도 밥이 돼요</span></h2>
+      <textarea id="teach-text" rows="3" maxlength="20000"
+        placeholder="가르치고 싶은 문장을 한 줄씩 적어 주세요. (예: 우리 집 공유기 이름은 DK-HOME 이야.)"></textarea>
+      <div class="data-row teach-row">
+        <button id="btn-teach" class="primary" type="button" style="flex:1">✍️ 가르치기</button>
+        <label class="upload" for="teach-file">📄 .txt 줄 추가
+          <input type="file" id="teach-file" accept=".txt,.md,text/plain,text/markdown" />
+        </label>
+      </div>
+      <div class="muted small" id="teach-info">아직 가르친 말이 없어요.</div>
+
       <h2>체크포인트 <span class="muted small">저장/불러오기</span></h2>
       <div class="data-row">
         <button id="btn-ckpt" type="button" style="flex:1">💾 현재 상태 저장</button>
@@ -467,6 +504,25 @@
       </div>
     </section>
 
+    <!-- 내 책장 (RAG) -->
+    <section class="card books-card" id="card-books">
+      <h2>내 책장 <span class="muted small">books/ · 똑똑한 모드가 참고해요</span></h2>
+      <div class="books-list" id="books-list">
+        <div class="none">책장을 읽는 중…</div>
+      </div>
+      <div class="data-row books-upload">
+        <label class="upload" for="book-file">📚 책 올리기 (.txt · .md · .pdf)
+          <input type="file" id="book-file" accept=".txt,.md,.pdf,text/plain,text/markdown,application/pdf" />
+        </label>
+      </div>
+      <div class="muted small" id="books-info">-</div>
+      <div class="books-search">
+        <input id="books-query" type="text" placeholder="책장에서 찾아보기 (예: ESP32 PWM)" />
+        <button id="btn-books-search" class="mini" type="button">🔍</button>
+      </div>
+      <div class="books-hits" id="books-hits"></div>
+    </section>
+
   </main>
 </div>
 
@@ -474,18 +530,21 @@
 
 <div class="modal" id="modal">
   <div class="box">
-    <h3>🗡️ DK-Tamagotchi-AI v0.3 사용법</h3>
+    <h3>🗡️ DK-Tamagotchi-AI v0.4 사용법</h3>
     <ul>
       <li><b>내 캐릭터</b>: 광마(무협) · 레드 드래곤 · 냥이 중에서 고를 수 있어요. 캐릭터마다 무대 배경이 함께 바뀌고, 고른 캐릭터는 저장돼 다음에 열어도 그대로예요.</li>
       <li><b>밥 주기</b>: +100 / +500 / +1000 스텝만큼 학습해요. Loss 가 내려가면 알 → 옹알이 → 첫 단어 → 두 단어 → 문장 → 말대꾸로 자라요.</li>
-      <li><b>자동 학습</b>: 누를 때까지 계속 학습해요. 100/500/1000/2000/5000/10000 스텝에서 자동 인터뷰 스냅샷이 저장돼요.</li>
-      <li><b>말 걸기</b>: 입력한 말 뒤에 아기 AI가 이어 말해요. 자모(ㅇㅏㄴ)가 글자(안)로 조립되는 과정이 실시간으로 보여요.</li>
+      <li><b>♾️ 무한 학습</b>: 켜 두면 50스텝씩 끊어 쉬면서 끝없이 학습해요. 화면·서버는 그대로 쓸 수 있고, 500스텝마다 체크포인트를 자동 저장해요. 👑 말대꾸(Loss 1.6 아래)에 닿아도 스텝과 Loss 는 계속 갱신돼요. 끄거나 창을 닫을 때도 한 번 더 저장해요.</li>
+      <li><b>✍️ 가르치기</b>: 내가 쓴 문장이나 .txt/.md 줄을 <code>data/taught.txt</code> 에 쌓아 학습 데이터에 이어 붙여요. 그다음 무한 학습을 켜 두면 천천히 외워요.</li>
+      <li><b>말 걸기</b>: 백지 모드에서는 입력한 말 뒤에 아기 AI가 이어 말해요. 자모(ㅇㅏㄴ)가 글자(안)로 조립되는 과정이 실시간으로 보여요.</li>
+      <li><b>🧠 똑똑한 모드</b>: 내 PC의 올라마에게 묻고, <code>books/</code> 책장에서 질문과 가까운 구절을 찾아 함께 보여 줘요. 답 아래에 <code>📖 참고: 책이름</code> 이 붙으면 그 책을 근거로 답한 거예요. 올라마가 꺼져 있으면 켜는 방법을 알려 줘요.</li>
+      <li><b>📚 내 책장</b>: .txt · .md · .pdf 를 올리면 책장에 쌓여요. PDF 는 <code>pypdf</code> 가 있으면 읽고, 없으면 .txt/.md 만 동작해요 (requirements.txt 에 들어 있어요).</li>
       <li><b>기분</b>: 배고파 · 신남 · 평온 · 공부 중에 따라 표정과 이모션(불티 · 검기 · 잠)이 바뀌어요.</li>
       <li><b>학습 데이터</b>: <code>data/</code> 폴더에 소설 <code>.txt</code>를 넣거나 웹에서 올리면 그 글로 학습해요.</li>
       <li><b>초기화</b>: 알 상태(랜덤 초기화)로 돌아가요. 체크포인트 파일과 캐릭터는 그대로예요.</li>
       <li><b>9:16 쇼츠 뷰</b>: 유튜브 쇼츠 녹화용 세로 화면이에요.</li>
     </ul>
-    <p class="muted small">모델은 약 46만 파라미터의 백지 GPT예요. 사전학습 없이 CPU 만으로 학습해요.</p>
+    <p class="muted small">백지 모드는 약 46만 파라미터의 백지 GPT예요. 사전학습 없이 CPU 만으로 학습해요. 똑똑한 모드는 이미 학습된 올라마 모델을 빌려 쓰므로 바로 똑똑해요.</p>
     <p style="text-align:right"><button class="chip close" type="button">닫기</button></p>
   </div>
 </div>

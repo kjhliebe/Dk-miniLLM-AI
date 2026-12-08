@@ -143,7 +143,7 @@ def test_index_has_three_stage_scenes():
     assert "scene-wuxia" in html and "scene-lair" in html and "scene-garden" in html
     assert "stage-scene" in html and "friend-pills" in html
     assert "/static/characters.js" in html
-    assert "v0.3" in html
+    assert "v0.4" in html
 
 
 def test_dark_theme_and_scene_switch_css():

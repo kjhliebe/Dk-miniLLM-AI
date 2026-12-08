@@ -29,6 +29,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from dk_tamagotchi.bookshelf import BookError
 from dk_tamagotchi.engine import TamagotchiEngine
 from dk_tamagotchi.tokenizer import JamoTokenizer
 
@@ -39,7 +40,7 @@ if not STATIC_DIR.exists():  # 코드 폴더와 데이터 폴더를 분리했을
 PORT = int(os.environ.get("DK_PORT", "5000"))
 HOST = os.environ.get("DK_HOST", "127.0.0.1")
 WINDOW_SIZE = (1200, 860)
-VERSION = "0.3.0"
+VERSION = "0.4.0"
 
 app = FastAPI(title="DK-Tamagotchi-AI", version=VERSION)
 engine = TamagotchiEngine(ROOT)
@@ -62,6 +63,29 @@ class ChatBody(BaseModel):
     prompt: str = ""
     max_new_tokens: int = Field(default=32, ge=4, le=120)
     temperature: float = Field(default=0.9, ge=0.0, le=1.5)
+    mode: str | None = None
+    model: str | None = None
+    history: list[dict] | None = None
+
+
+class ContinuousBody(BaseModel):
+    on: bool
+
+
+class BrainBody(BaseModel):
+    mode: str = Field(min_length=1, max_length=24)
+
+
+class TeachBody(BaseModel):
+    text: str = Field(default="", max_length=200_000)
+
+
+class BookName(BaseModel):
+    name: str
+
+
+class OllamaModelBody(BaseModel):
+    name: str = Field(default="", max_length=120)
 
 
 class CheckpointBody(BaseModel):
@@ -115,9 +139,111 @@ def auto(body: AutoBody):
 @app.post("/api/chat")
 def chat(body: ChatBody):
     try:
-        return engine.chat(body.prompt, body.max_new_tokens, body.temperature)
+        return engine.chat(
+            body.prompt,
+            body.max_new_tokens,
+            body.temperature,
+            mode=body.mode,
+            model=body.model,
+            history=body.history,
+        )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/continuous")
+def continuous(body: ContinuousBody):
+    """♾️ 무한 연속 학습 켜기/끄기."""
+    return engine.set_continuous(body.on)
+
+
+@app.get("/api/continuous")
+def continuous_status():
+    return engine.continuous_status()
+
+
+@app.post("/api/teach")
+def teach(body: TeachBody):
+    """내가 쓴 문장을 가르친다 (data/taught.txt 에 쌓이고 학습 데이터에 붙는다)."""
+    try:
+        return engine.teach(body.text)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/teach/upload")
+async def teach_upload(file: UploadFile = File(...)):
+    content = await file.read()
+    try:
+        return engine.teach_file(file.filename or "taught.txt", content)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/teach/clear")
+def teach_clear():
+    try:
+        return engine.clear_taught()
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/api/brain")
+def brain_state():
+    return {"brain": engine.brain, "model": engine.ollama_model}
+
+
+@app.post("/api/brain")
+def set_brain(body: BrainBody):
+    try:
+        return engine.set_brain(body.mode)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/api/ollama")
+def ollama_status():
+    """올라마가 켜져 있는지 + 설치된 모델 목록 (꺼져 있어도 200 + 안내)."""
+    return engine.ollama_status()
+
+
+@app.post("/api/ollama/model")
+def ollama_model(body: OllamaModelBody):
+    try:
+        return engine.set_ollama_model(body.name)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/api/books")
+def books():
+    return {"items": engine.bookshelf.list_books(), "dir": "books/", **engine.bookshelf.summary()}
+
+
+@app.post("/api/books/upload")
+async def book_upload(file: UploadFile = File(...)):
+    content = await file.read()
+    try:
+        info = engine.bookshelf.add_book(file.filename or "book.txt", content)
+    except BookError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"book": info, **engine.bookshelf.summary()}
+
+
+@app.post("/api/books/delete")
+def book_delete(body: BookName):
+    try:
+        return engine.bookshelf.delete_book(body.name)
+    except BookError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/api/books/search")
+def book_search(q: str = "", k: int = 3):
+    """내 책장에서 질문과 가까운 구절 찾기 (디버깅·미리보기용)."""
+    k = max(1, min(int(k), 8))
+    hits = engine.bookshelf.search(q, top_k=k)
+    return {"query": q, "hits": hits, "books": sorted({h["book"] for h in hits})}
 
 
 @app.get("/api/datasets")
@@ -450,6 +576,10 @@ def main() -> None:
         pass
     finally:
         log("서버를 종료합니다.")
+        try:
+            engine.close()  # 무한 학습 중이었다면 마지막 체크포인트를 남긴다
+        except Exception as exc:  # 종료 중 오류로 창이 남지 않게
+            log(f"종료 정리 실패: {exc}")
 
 
 if __name__ == "__main__":

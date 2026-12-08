@@ -1,0 +1,189 @@
+아두이노 + ESP32 기초 노트 (DK 책장 기본 책)
+
+이 글은 ESP32 DevKit V1(DOIT, 30핀) 보드를 기준으로 아두이노 IDE에서 바로 쓰는
+핀 번호와 코드 조각을 정리한 것입니다. 보드마다 실크 인쇄가 조금씩 다르니
+구매한 보드의 핀맵을 한 번 확인하고 쓰세요.
+
+1. ESP32가 ESP8266과 다른 점
+
+ESP8266은 ADC 핀이 하나(ADC0)뿐이고 PWM도 소프트웨어로 흉내 내지만,
+ESP32는 12비트 ADC 18채널, 하드웨어 PWM(LEDC) 16채널, DAC 2채널, 터치 10채널,
+I2C/SPI/UART 여러 개, 듀얼코어 240MHz까지 쓸 수 있습니다.
+대신 3.3V 로직이라 5V 신호를 그대로 넣으면 핀이 상합니다.
+
+2. 전원과 전류
+
+- 3V3 핀: 3.3V 출력. 센서에 전원을 줄 때 씁니다.
+- VIN(5V) 핀: USB를 꽂으면 5V가 나오고, 여기에 5V를 넣어 보드를 켤 수도 있습니다.
+- GPIO 한 핀에서 끌어 쓸 수 있는 전류는 권장 12mA, 최대 40mA 정도입니다.
+  LED 한두 개는 되지만 릴레이 코일, 모터, 스트립 LED는 반드시 MOSFET이나
+  릴레이 모듈, 별도 전원으로 돌리세요.
+- WiFi로 송신할 때 순간 250mA 안팎이 튑니다. 센서 전원이 흔들리면
+  100uF 전해 커패시터를 3V3-GND 사이에 붙이면 좋습니다.
+
+3. 꼭 피해야 하는 핀
+
+- GPIO6 ~ GPIO11: 내부 SPI 플래시에 연결되어 있습니다. 절대 쓰지 마세요.
+- GPIO34, 35, 36(VP), 39(VN): 입력 전용. 출력도 안 되고 내부 풀업/풀다운도 없습니다.
+- GPIO0, 2, 5, 12, 15: 부팅(스트래핑) 핀입니다. 부팅할 때 전압이 맞아야 정상 실행됩니다.
+  특히 GPIO12(MTDI)에 풀업이 걸리면 플래시 전압이 1.8V로 잡혀 보드가 부팅하지 못할 수 있습니다.
+- GPIO1(TX0), GPIO3(RX0): USB 시리얼이 쓰고 있어서 업로드/로그가 깨질 수 있습니다.
+
+4. 자주 쓰는 주변장치 기본 핀
+
+I2C: SDA = GPIO21, SCL = GPIO22  (Wire.begin(21, 22))
+SPI(VSPI): SCK = GPIO18, MISO = GPIO19, MOSI = GPIO23, CS = GPIO5
+UART2: TX = GPIO17, RX = GPIO16
+DAC 출력: GPIO25, GPIO26
+터치 입력: GPIO2, 4, 12, 13, 14, 15, 27, 32, 33
+ADC 입력(ADC1): GPIO32, 33, 34, 35, 36, 39 — WiFi를 켠 상태에서도 쓸 수 있는 쪽입니다.
+ADC(ADC2): GPIO0, 2, 4, 12 ~ 15, 25 ~ 27 — WiFi가 켜져 있으면 읽을 수 없습니다.
+딥슬립에서 깨우는 핀(RTC GPIO): GPIO0, 2, 4, 12 ~ 15, 25 ~ 27, 32 ~ 39
+
+5. 디지털 입출력과 내부 풀업
+
+스위치를 GND에 물리고 내부 풀업을 쓰면 저항을 따로 달지 않아도 됩니다.
+버튼이 안 눌렸을 때 HIGH, 눌렀을 때 LOW가 됩니다.
+
+const int BUTTON = 4;
+const int LED = 2;
+
+void setup() {
+  pinMode(BUTTON, INPUT_PULLUP);
+  pinMode(LED, OUTPUT);
+}
+
+void loop() {
+  digitalWrite(LED, digitalRead(BUTTON) == LOW ? HIGH : LOW);
+}
+
+6. PWM(LEDC)로 LED 밝기 조절하기
+
+아두이노-ESP32 코어 3.x에서는 핀 번호만 주면 됩니다.
+ledcAttach(pin, 주파수Hz, 해상도bit) -> ledcWrite(pin, duty)
+
+ledcAttach(2, 5000, 10);      // GPIO2, 5kHz, 10비트(0~1023)
+ledcWrite(2, 256);           // 약 25% 밝기
+
+코어 2.x를 쓰는 환경이라면 아래처럼 채널을 먼저 잡습니다.
+
+ledcSetup(0, 5000, 10);      // 채널0, 5kHz, 10비트
+ledcAttachPin(2, 0);         // GPIO2를 채널0에 연결
+ledcWrite(0, 256);
+
+서보모터는 50Hz, 펄스 0.5ms ~ 2.5ms를 씁니다.
+
+ledcAttach(13, 50, 16);
+int duty = (int)((pulse_us / 20000.0) * 65535);
+ledcWrite(13, duty);        // pulse_us 500 ~ 2500
+
+7. 아날로그 읽기
+
+ESP32 ADC는 12비트라 0 ~ 4095로 읽힙니다. 기본 감쇠에서는 약 0 ~ 1.1V만 재고,
+3.3V까지 재려면 감쇠를 올려야 합니다. 감쇠를 올리면 위쪽이 조금 비뚤어지므로
+정밀 측정에는 기준 전압을 따로 넣는 편이 좋습니다.
+
+analogReadResolution(12);
+analogSetAttenuation(ADC_11db);   // 약 0 ~ 3.3V
+int raw = analogRead(34);         // GPIO34 입력 전용 핀
+float volt = raw / 4095.0 * 3.3;
+
+값이 떨리면 8~16번 읽어 평균을 내세요.
+
+int readSmooth(int pin, int n) {
+  long sum = 0;
+  for (int i = 0; i < n; i++) { sum += analogRead(pin); delay(2); }
+  return (int)(sum / n);
+}
+
+8. delay() 대신 millis()로 번쩍이기
+
+delay()는 그동안 아무 일도 못 하게 만듭니다. 버튼과 WiFi를 같이 다룰 때는
+millis()로 시간을 재는 방식이 훨씬 좋습니다.
+
+unsigned long last = 0;
+bool on = false;
+
+void loop() {
+  if (millis() - last >= 500) {
+    last = millis();
+    on = !on;
+    digitalWrite(2, on);
+  }
+}
+
+9. WiFi 연결과 자동 재연결
+
+#include <WiFi.h>
+
+void wifiBegin() {
+  WiFi.mode(WIFI_STA);
+  WiFi.begin("공유기이름", "비밀번호");
+  unsigned long start = millis();
+  while (WiFi.status() != WL_CONNECTED && millis() - start < 15000) {
+    delay(200);
+  }
+}
+
+void loop() {
+  if (WiFi.status() != WL_CONNECTED) {
+    WiFi.disconnect();
+    wifiBegin();
+  }
+}
+
+IPAddress ip = WiFi.localIP();
+Serial.println(ip);
+
+10. NTP로 시각 맞추기
+
+#include <time.h>
+
+configTime(9 * 3600, 0, "kr.pool.ntp.org", "time.google.com");
+struct tm t;
+if (getLocalTime(&t, 2000)) {
+  Serial.printf("%04d-%02d-%02d %02d:%02d:%02d\n",
+    t.tm_year + 1900, t.tm_mon + 1, t.tm_mday, t.tm_hour, t.tm_min, t.tm_sec);
+}
+
+11. I2C 장치 찾기(스캔)
+
+#include <Wire.h>
+
+void setup() {
+  Serial.begin(115200);
+  Wire.begin(21, 22);
+  for (uint8_t addr = 1; addr < 127; addr++) {
+    Wire.beginTransmission(addr);
+    if (Wire.endTransmission() == 0) Serial.printf("발견: 0x%02X\n", addr);
+  }
+}
+
+BME280은 보통 0x76 또는 0x77, SSD1306 OLED는 0x3C 또는 0x3D입니다.
+
+12. 자주 하는 실수 점검표
+
+- 업로드가 안 되면: BOOT 버튼을 누른 채 EN을 짧게 눌러 다운로드 모드로 들어간 뒤 놓습니다.
+- 시리얼이 깨지면: GPIO1/GPIO3에 무언가 연결하지 않았는지 봅니다.
+- 센서 값이 0이나 4095만 나오면: 3.3V 전원과 GND가 실제로 연결됐는지, ADC2 핀을 WiFi 켠 채 읽고 있지 않은지 봅니다.
+- 보드가 계속 재부팅되면: GPIO12에 풀업이 걸렸는지, 전원이 부족하지 않은지 확인합니다.
+- 서보가 떨리면: 서보 전원을 별도 5V로 주고 GND를 보드와 꼭 묶습니다.
+- WiFi가 자꾸 끊기면: 전원 커패시터를 붙이고, TCP 연결을 매번 새로 열지 말고 재사용합니다.
+
+13. 릴레이·모터를 다룰 때
+
+릴레이 모듈은 대부분 LOW에서 켜집니다(액티브 로우). 모터는 MOSFET(예: IRLZ44N)의
+게이트를 GPIO에, 소스는 GND, 드레인은 모터 - 쪽에 연결하고, 모터 양단에
+플라이백 다이오드를 달아야 ESP32가 살아남습니다. 유도 부하가 있는 곳에는
+포토커플러나 절연 모듈을 쓰는 편이 안전합니다.
+
+14. ESP32와 5V 센서
+
+5V 신호를 3.3V로 낮추려면 저항 분압(예: 10k + 20k)이나 레벨 시프터를 씁니다.
+반대로 3.3V 출력으로 5V 릴레이를 직접 켜지 마세요. 신호만 주고 전원은 따로 줍니다.
+
+15. 보드 선택과 업로드 설정
+
+아두이노 IDE 기준으로 보드는 "ESP32 Dev Module", 업로드 속도 921600(안 되면 115200),
+Flash Size 4MB, Partition Scheme는 기본값으로 두면 대부분 동작합니다.
+시리얼 모니터는 115200으로 맞추고, 보드가 두 번 인식되면 두 번째 포트를 고릅니다.
