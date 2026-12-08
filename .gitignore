@@ -8,6 +8,7 @@ __pycache__/
 
 # 실행 중에 만들어지는 파일
 state.json
+chats.json
 dk-tamagotchi.log
 checkpoints/*.pt
 checkpoints/*.pth

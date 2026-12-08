@@ -66,6 +66,18 @@ class ChatBody(BaseModel):
     mode: str | None = None
     model: str | None = None
     history: list[dict] | None = None
+    web: bool | None = None
+
+
+class WebLearnBody(BaseModel):
+    target: str = Field(default="", max_length=600)
+    to_dataset: bool = True
+    to_books: bool = True
+    limit: int = Field(default=1, ge=1, le=5)
+
+
+class WebSearchBody(BaseModel):
+    on: bool
 
 
 class ContinuousBody(BaseModel):
@@ -146,7 +158,47 @@ def chat(body: ChatBody):
             mode=body.mode,
             model=body.model,
             history=body.history,
+            web=body.web,
         )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/api/chat/history")
+def chat_history(limit: int = 200):
+    """💬 지금까지의 대화 (앱을 다시 켜도 남는다)."""
+    return engine.chat_history(limit=max(1, min(limit, 500)))
+
+
+@app.post("/api/chat/clear")
+def chat_clear():
+    return engine.clear_chat_history()
+
+
+@app.get("/api/web/search")
+def web_search_state():
+    return engine.web_search_status()
+
+
+@app.post("/api/web/search")
+def web_search_set(body: WebSearchBody):
+    return engine.set_web_search(body.on)
+
+
+@app.get("/api/web/preview")
+def web_preview(q: str = "", limit: int = 1):
+    """불러오기 전에 무엇을 가져올지 미리 보기 (저장 안 함)."""
+    try:
+        return engine.web_preview(q, limit=max(1, min(limit, 5)))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/web/learn")
+def web_learn(body: WebLearnBody):
+    """🌐 인터넷 자료를 가져와 학습 데이터와 내 책장에 넣는다."""
+    try:
+        return engine.web_learn(body.target, to_dataset=body.to_dataset, to_books=body.to_books, limit=body.limit)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 

@@ -23,6 +23,7 @@ from pathlib import Path
 import torch
 
 from . import ollama as ollama_client
+from . import web as web_client
 from .bookshelf import Bookshelf
 from .characters import (
     DEFAULT_SPECIES,
@@ -118,6 +119,8 @@ AUTO_PREFIX = "auto_"  # 자동 저장 파일 이름 앞부분 (수동 저장과
 ENDLESS_LOSS = 1.6  # 👑 말대꾸 도달 기준 — 이 아래로 가면 '무한 성장' 구간
 
 TAUGHT_FILE = "taught.txt"  # 내가 가르친 말 모음 (data/ 아래)
+CHAT_FILE = "chats.json"  # 채팅 기록 (내 PC 에만 남는다)
+CHAT_KEEP = 200  # 채팅 기록 최대 보관 수
 
 
 def stage_for(loss: float) -> dict:
@@ -204,9 +207,13 @@ class TamagotchiEngine:
         # 🧠 두뇌 선택 (blank = 백지 GPT, smart = 올라마 + 내 책장)
         self.brain = "blank"
         self.ollama_model = ""
+        self.web_search = False  # 🌐 똑똑한 모드에서 웹 검색 참고
+        self.chat_log: list[dict] = []
+        self.chat_path = self.root / CHAT_FILE
         self.bookshelf = Bookshelf(self.root / "books")
         self.bookshelf.ensure_starter(Path(__file__).resolve().parent.parent / "books")
 
+        self._load_chat_log()
         self.load_dataset(self.dataset_name, keep_model=True)
         self._load_taught()
         self._restore_state()
@@ -663,25 +670,71 @@ class TamagotchiEngine:
     # 말 걸기
     def chat(self, prompt: str, max_new_tokens: int = 32, temperature: float = 0.9,
              mode: str | None = None, model: str | None = None,
-             history: list[dict] | None = None) -> dict:
-        """두뇌 선택에 따라 백지 모델 또는 똑똑한 모드(올라마+책장)로 대답한다."""
+             history: list[dict] | None = None, web: bool | None = None) -> dict:
+        """두뇌 선택에 따라 백지 모델 또는 똑똑한 모드(올라마+책장+웹)로 대답한다."""
         with self.lock:
             default = self.brain
+            use_web = self.web_search if web is None else bool(web)
+            turns = list(history) if history is not None else self._history_for_model()
         mode = (mode or default or "blank").strip().lower()
+        prompt = (prompt or "").strip()[:2000]
+        if not prompt:
+            raise ValueError("말을 걸어 주세요.")
+        user_entry = self._record_chat("user", prompt, mode)
         if mode == "smart":
-            return self.smart_chat(
+            result = self.smart_chat(
                 prompt,
                 model=model,
                 temperature=max(0.0, min(float(temperature), 1.5)),
-                history=history,
+                history=turns,
+                use_web=use_web,
             )
-        return self._blank_chat(prompt, max_new_tokens, temperature)
+        else:
+            result = self._blank_chat(prompt, max_new_tokens, temperature, history=turns)
+        text = result.get("reply") or result.get("error") or ""
+        ai_entry = self._record_chat(
+            "assistant",
+            text,
+            mode,
+            model=result.get("model", ""),
+            sources=list(dict.fromkeys(s["book"] for s in result.get("sources", []))),
+            web=list(dict.fromkeys(w.get("title", "") for w in result.get("web_sources", []))),
+            error=not result.get("ok", True),
+            elapsed=result.get("elapsed_s"),
+        )
+        result["entries"] = [user_entry, ai_entry]
+        return result
 
-    def _blank_chat(self, prompt: str, max_new_tokens: int = 32, temperature: float = 0.9) -> dict:
+    def _history_for_model(self, turns: int = 6) -> list[dict]:
+        """서버에 쌓인 대화를 역할/내용만 골라 모델에 넘길 형태로 (최근 몇 마디)."""
+        with self.lock:
+            recent = self.chat_log[-turns * 2 :]
+        out = []
+        for entry in recent:
+            role = "user" if entry.get("role") == "user" else "assistant"
+            text = str(entry.get("text") or "").strip()
+            if text and not entry.get("error"):
+                out.append({"role": role, "content": text[:1500]})
+        return out
+
+    def _blank_chat(self, prompt: str, max_new_tokens: int = 32, temperature: float = 0.9,
+                    history: list[dict] | None = None) -> dict:
         prompt = (prompt or "").strip()[:300]
         if not prompt:
             raise ValueError("말을 걸어 주세요.")
-        ids = self.tokenizer.encode(prompt, add_bos=True)
+        # 백지 모델도 앞뒤 대화를 이어 보도록 최근 몇 마디를 붙여 준다
+        text = prompt
+        if history:
+            lines = []
+            for item in history[-6:]:
+                content = str(item.get("content") or "").strip()
+                if not content:
+                    continue
+                prefix = "나:" if item.get("role") == "user" else "너:"
+                lines.append(f"{prefix} {content[:120]}")
+            if lines:
+                text = "\n".join(lines + [f"나: {prompt}"])
+        ids = self.tokenizer.encode(text, add_bos=True)
         limit = self.model.cfg.block_size - 8
         if len(ids) > limit:
             ids = ids[-limit:]
@@ -713,36 +766,58 @@ class TamagotchiEngine:
             "labels": labels,
             "frames": frames,
             "sources": [],
+            "web_sources": [],
             "books": [],
             "model": "dk-baby-gpt",
             "temperature": temperature,
         }
 
     # ------------------------------------------------------------------
-    # 🧠 똑똑한 모드 — 올라마 + 내 책장(RAG)
+    # 🧠 똑똑한 모드 — 올라마 + 내 책장(RAG) + (선택) 웹 검색
     def smart_chat(self, prompt: str, model: str | None = None, temperature: float = 0.6,
-                   history: list[dict] | None = None, top_k: int = 3) -> dict:
+                   history: list[dict] | None = None, top_k: int = 3,
+                   use_web: bool | None = None) -> dict:
         prompt = (prompt or "").strip()[:2000]
         if not prompt:
             raise ValueError("말을 걸어 주세요.")
+        with self.lock:
+            use_web = self.web_search if use_web is None else bool(use_web)
         context, hits = self.bookshelf.context(prompt, top_k=top_k)
         sources = [
             {"book": hit["book"], "score": hit["score"], "preview": hit["text"][:160]}
             for hit in hits
         ]
         books = sorted({hit["book"] for hit in hits})
+
+        web_docs: list[dict] = []
+        web_error = ""
+        if use_web:
+            try:
+                web_docs = web_client.search(prompt, limit=2)
+            except web_client.WebError as exc:
+                web_error = exc.message
+            except Exception as exc:  # 웹이 깨져도 대화는 계속
+                web_error = f"웹 검색 중 문제가 있었어요: {exc}"
+
         system = ollama_client.SYSTEM_PROMPT
         if context:
             system += f"\n\n[내 책장 참고]\n{context}"
         else:
             system += "\n\n[내 책장 참고] 없음 — 책장에 관련 구절이 없으니 네가 아는 범위에서만 답해."
+        if web_docs:
+            system += f"\n\n[웹 참고 · 방금 검색]\n{web_client.context_block(web_docs)}"
+        elif use_web:
+            system += "\n\n[웹 참고] 검색 결과 없음."
 
         with self.lock:
             chosen = (model or self.ollama_model or "").strip()
         if not chosen:
             status = ollama_client.status()
             if not status.get("online") or not status.get("models"):
-                return self._smart_failure(prompt, status.get("message", ""), status.get("hint", ""), sources, books, "")
+                return self._smart_failure(
+                    prompt, status.get("message", ""), status.get("hint", ""),
+                    sources, books, "", web_docs, web_error,
+                )
             chosen = status["models"][0]["name"]
         try:
             result = ollama_client.chat(
@@ -753,7 +828,8 @@ class TamagotchiEngine:
                 temperature=temperature,
             )
         except ollama_client.OllamaError as exc:
-            return self._smart_failure(prompt, exc.message, exc.hint, sources, books, chosen)
+            return self._smart_failure(prompt, exc.message, exc.hint, sources, books, chosen,
+                                       web_docs, web_error)
         with self.lock:
             self.last_reply = result["reply"]
             self.last_prompt = prompt
@@ -767,6 +843,8 @@ class TamagotchiEngine:
             "frames": [],
             "sources": sources,
             "books": books,
+            "web_sources": self._web_sources(web_docs),
+            "web_error": web_error,
             "model": result.get("model") or chosen,
             "elapsed_s": result.get("elapsed_s", 0),
             "eval_count": result.get("eval_count", 0),
@@ -774,8 +852,21 @@ class TamagotchiEngine:
         }
 
     @staticmethod
-    def _smart_failure(prompt: str, message: str, hint: str, sources: list[dict],
-                       books: list[str], model: str) -> dict:
+    def _web_sources(docs: list[dict]) -> list[dict]:
+        return [
+            {
+                "title": doc["title"],
+                "url": doc["url"],
+                "source": doc["source"],
+                "snippet": web_client.snippet(doc["text"]),
+            }
+            for doc in docs
+        ]
+
+    @classmethod
+    def _smart_failure(cls, prompt: str, message: str, hint: str, sources: list[dict],
+                       books: list[str], model: str, web_docs: list[dict] | None = None,
+                       web_error: str = "") -> dict:
         """올라마가 없거나 느릴 때도 앱을 죽이지 않고 안내문을 돌려준다."""
         return {
             "mode": "smart",
@@ -789,9 +880,131 @@ class TamagotchiEngine:
             "frames": [],
             "sources": sources,
             "books": books,
+            "web_sources": cls._web_sources(web_docs or []),
+            "web_error": web_error,
             "model": model,
             "temperature": 0,
         }
+
+    # ------------------------------------------------------------------
+    # 🌐 웹 검색 토글 / 인터넷 자료 수집
+    def set_web_search(self, on: bool) -> dict:
+        with self.lock:
+            self.web_search = bool(on)
+        self.save_state()
+        return {"web_search": self.web_search}
+
+    def web_search_status(self) -> dict:
+        with self.lock:
+            return {"web_search": self.web_search, "brain": self.brain}
+
+    def web_preview(self, target: str, limit: int = 1) -> dict:
+        """저장 전에 무엇을 가져올지 미리 보여 준다 (저장은 하지 않는다)."""
+        try:
+            docs = web_client.collect(target, limit=limit)
+        except web_client.WebError as exc:
+            raise ValueError(f"{exc.message} {exc.hint}".strip()) from exc
+        return {
+            "target": target,
+            "documents": [
+                {
+                    "title": doc["title"],
+                    "url": doc["url"],
+                    "source": doc["source"],
+                    "chars": len(doc["text"]),
+                    "snippet": web_client.snippet(doc["text"]),
+                }
+                for doc in docs
+            ],
+        }
+
+    def web_learn(self, target: str, to_dataset: bool = True, to_books: bool = True,
+                  limit: int = 1) -> dict:
+        """키워드/주소에서 글을 가져와 학습 데이터와 내 책장에 넣는다."""
+        if not to_dataset and not to_books:
+            raise ValueError("`학습 데이터` 나 `내 책장` 중 하나는 골라 주세요.")
+        try:
+            docs = web_client.collect(target, limit=limit)
+        except web_client.WebError as exc:
+            raise ValueError(f"{exc.message} {exc.hint}".strip()) from exc
+        text = web_client.document_text(docs)
+        result: dict = {
+            "target": target,
+            "documents": [
+                {
+                    "title": doc["title"],
+                    "url": doc["url"],
+                    "source": doc["source"],
+                    "chars": len(doc["text"]),
+                    "snippet": web_client.snippet(doc["text"]),
+                }
+                for doc in docs
+            ],
+            "chars": len(text),
+            "books": [],
+            "taught": None,
+        }
+        if to_books:
+            stamp = time.strftime("%Y%m%d_%H%M")
+            name = f"web_{web_client.slugify(docs[0]['title'])}_{stamp}.txt"
+            try:
+                info = self.bookshelf.add_book(name, text.encode("utf-8"))
+                result["books"].append(info)
+            except Exception as exc:  # 책장 저장 실패가 학습까지 막지 않게
+                result["books_error"] = str(exc)
+        if to_dataset:
+            header = f"인터넷 자료 · {docs[0]['title']} ({docs[0]['url']})"
+            result["taught"] = self.teach(text, filename=header)
+        self.save_state()
+        return result
+
+    # ------------------------------------------------------------------
+    # 💬 채팅 기록 (내 PC 의 chats.json 에 남는다)
+    def _load_chat_log(self) -> None:
+        try:
+            payload = json.loads(self.chat_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return
+        if isinstance(payload, list):
+            with self.lock:
+                self.chat_log = [entry for entry in payload if isinstance(entry, dict)][-CHAT_KEEP:]
+
+    def _save_chat_log(self) -> None:
+        try:
+            with self.lock:
+                payload = json.dumps(self.chat_log[-CHAT_KEEP:], ensure_ascii=False)
+            self.chat_path.write_text(payload, encoding="utf-8")
+        except OSError:
+            pass
+
+    def _record_chat(self, role: str, text: str, mode: str, **extra) -> dict:
+        entry = {
+            "id": f"{int(time.time() * 1000)}-{len(self.chat_log)}",
+            "role": role,
+            "text": text or "",
+            "mode": mode,
+            "date": time.strftime("%Y-%m-%d %H:%M:%S"),
+            "ts": time.strftime("%H:%M"),
+        }
+        entry.update({key: value for key, value in extra.items() if value not in (None, "", [])})
+        with self.lock:
+            self.chat_log = (self.chat_log + [entry])[-CHAT_KEEP:]
+        self._save_chat_log()
+        return entry
+
+    def chat_history(self, limit: int = CHAT_KEEP) -> dict:
+        with self.lock:
+            entries = list(self.chat_log)[-max(1, limit) :]
+        return {"items": entries, "count": len(entries)}
+
+    def clear_chat_history(self) -> dict:
+        with self.lock:
+            count = len(self.chat_log)
+            self.chat_log = []
+            self.last_reply = ""
+            self.last_prompt = ""
+        self._save_chat_log()
+        return {"cleared": count}
 
     def set_brain(self, mode: str) -> dict:
         """🥚 백지 모드 ↔ 🧠 똑똑한 모드 전환 (저장돼 다음에 열어도 유지)."""
@@ -1084,6 +1297,8 @@ class TamagotchiEngine:
                 "vocab": self.tokenizer.describe(),
                 "brain": self.brain,
                 "ollama_model": self.ollama_model,
+                "web_search": self.web_search,
+                "chat_count": len(self.chat_log),
                 "continuous": self.continuous_status(),
                 "endless": self.endless_info(),
                 "taught": self.taught_info_unlocked(),
@@ -1114,6 +1329,7 @@ class TamagotchiEngine:
                     "milestones_done": sorted(self.milestones_done),
                     "brain": self.brain,
                     "ollama_model": self.ollama_model,
+                    "web_search": self.web_search,
                     "endless_since": self.endless_since,
                     "endless_best": self.endless_best,
                     "taught_chars": len(self.taught_text),
@@ -1145,6 +1361,8 @@ class TamagotchiEngine:
                 self.brain = payload["brain"]
             if isinstance(payload.get("ollama_model"), str):
                 self.ollama_model = payload["ollama_model"]
+            if isinstance(payload.get("web_search"), bool):
+                self.web_search = payload["web_search"]
             since = payload.get("endless_since")
             self.endless_since = int(since) if isinstance(since, (int, float)) else None
             best = payload.get("endless_best")

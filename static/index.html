@@ -418,9 +418,9 @@
       </div>
     </section>
 
-    <!-- 말 걸기 -->
-    <section class="card chat">
-      <h2>말 걸기 <span class="muted small">아기 AI의 대답</span></h2>
+    <!-- 💬 채팅 -->
+    <section class="card chat" id="card-chat">
+      <h2>💬 채팅 <span class="muted small" id="chat-mode-label">아기 AI와 대화</span></h2>
 
       <div class="brain-switch" role="group" aria-label="두뇌 선택">
         <button class="brain-btn on" id="brain-blank" type="button" data-brain="blank" aria-pressed="true">
@@ -437,8 +437,15 @@
         <button id="btn-ollama-refresh" class="mini" type="button" title="올라마 다시 확인">↻</button>
       </div>
 
+      <div class="chat-tools">
+        <button id="btn-web" class="chip tiny" type="button" aria-pressed="false"
+                title="똑똑한 모드에서 질문을 위키백과/웹에서도 찾아 참고해요">🌐 웹 검색</button>
+        <button id="btn-chat-clear" class="chip tiny" type="button" title="대화 기록을 지웁니다">🧹 대화 지우기</button>
+        <span class="chat-count muted" id="chat-count">대화 0개</span>
+      </div>
+
       <div class="chat-log" id="chat-log">
-        <div class="empty">아직 말을 걸지 않았어요. "안녕?" 이라고 해보세요.</div>
+        <div class="empty">아직 대화가 없어요. "안녕?" 이라고 해보세요.</div>
       </div>
       <div class="jamo-panel">
         <div class="jamo-head">자모 조립 실시간</div>
@@ -521,6 +528,28 @@
         <button id="btn-books-search" class="mini" type="button">🔍</button>
       </div>
       <div class="books-hits" id="books-hits"></div>
+
+      <div class="web-learn" id="web-learn">
+        <h2>🌐 인터넷에서 가져오기 <span class="muted small">키워드 · 페이지 주소</span></h2>
+        <div class="data-row">
+          <input id="web-target" type="text" placeholder="예: ESP32 / https://ko.wikipedia.org/wiki/ESP32" />
+          <button id="btn-web-preview" class="mini" type="button">🔎 미리보기</button>
+        </div>
+        <div class="web-options">
+          <label><input type="checkbox" id="web-to-dataset" checked /> 백지 AI 학습 데이터</label>
+          <label><input type="checkbox" id="web-to-books" checked /> 내 책장(.txt)</label>
+          <select id="web-limit" aria-label="가져올 문서 수">
+            <option value="1">1건</option>
+            <option value="2">2건</option>
+            <option value="3">3건</option>
+          </select>
+        </div>
+        <div class="data-row">
+          <button id="btn-web-learn" class="primary" type="button" style="flex:1">🌐 불러와서 저장</button>
+        </div>
+        <div class="muted small" id="web-info">위키백과 키워드를 넣으면 본문을, 주소를 넣으면 그 페이지 글을 가져와요.</div>
+        <div class="web-preview" id="web-preview"></div>
+      </div>
     </section>
 
   </main>
@@ -537,8 +566,11 @@
       <li><b>♾️ 무한 학습</b>: 켜 두면 50스텝씩 끊어 쉬면서 끝없이 학습해요. 화면·서버는 그대로 쓸 수 있고, 500스텝마다 체크포인트를 자동 저장해요. 👑 말대꾸(Loss 1.6 아래)에 닿아도 스텝과 Loss 는 계속 갱신돼요. 끄거나 창을 닫을 때도 한 번 더 저장해요.</li>
       <li><b>✍️ 가르치기</b>: 내가 쓴 문장이나 .txt/.md 줄을 <code>data/taught.txt</code> 에 쌓아 학습 데이터에 이어 붙여요. 그다음 무한 학습을 켜 두면 천천히 외워요.</li>
       <li><b>말 걸기</b>: 백지 모드에서는 입력한 말 뒤에 아기 AI가 이어 말해요. 자모(ㅇㅏㄴ)가 글자(안)로 조립되는 과정이 실시간으로 보여요.</li>
+      <li><b>💬 채팅</b>: 두 모드 모두 여러 마디 대화가 말풍선으로 쌓입니다. 대화는 <code>chats.json</code> 에 남아 앱을 다시 켜도 그대로예요. <b>🧹 대화 지우기</b> 로 비울 수 있어요.</li>
+      <li><b>🌐 웹 검색</b>: 똑똑한 모드에서 켜 두면 질문을 위키백과/웹에서도 찾아 참고하고 <code>🌐 웹 참고</code> 로 보여 줘요.</li>
       <li><b>🧠 똑똑한 모드</b>: 내 PC의 올라마에게 묻고, <code>books/</code> 책장에서 질문과 가까운 구절을 찾아 함께 보여 줘요. 답 아래에 <code>📖 참고: 책이름</code> 이 붙으면 그 책을 근거로 답한 거예요. 올라마가 꺼져 있으면 켜는 방법을 알려 줘요.</li>
       <li><b>📚 내 책장</b>: .txt · .md · .pdf 를 올리면 책장에 쌓여요. PDF 는 <code>pypdf</code> 가 있으면 읽고, 없으면 .txt/.md 만 동작해요 (requirements.txt 에 들어 있어요).</li>
+      <li><b>🌐 인터넷에서 가져오기</b>: 키워드(예: ESP32)나 페이지 주소를 넣으면 본문을 긁어와 ① 백지 AI 학습 데이터와 ② 내 책장(.txt) 중 고른 곳에 넣어요.</li>
       <li><b>기분</b>: 배고파 · 신남 · 평온 · 공부 중에 따라 표정과 이모션(불티 · 검기 · 잠)이 바뀌어요.</li>
       <li><b>학습 데이터</b>: <code>data/</code> 폴더에 소설 <code>.txt</code>를 넣거나 웹에서 올리면 그 글로 학습해요.</li>
       <li><b>초기화</b>: 알 상태(랜덤 초기화)로 돌아가요. 체크포인트 파일과 캐릭터는 그대로예요.</li>

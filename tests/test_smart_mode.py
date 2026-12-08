@@ -328,7 +328,7 @@ def test_app_js_wires_new_api():
     js = (STATIC / "app.js").read_text(encoding="utf-8")
     for endpoint in ("/api/continuous", "/api/brain", "/api/ollama", "/api/books", "/api/teach", "/api/chat"):
         assert endpoint in js
-    for fn in ("renderInfinite", "renderBrain", "renderBooks", "renderTaught", "askSmart"):
+    for fn in ("renderInfinite", "renderBrain", "renderBooks", "renderTaught", "sendChat"):
         assert f"function {fn}" in js
 
 
