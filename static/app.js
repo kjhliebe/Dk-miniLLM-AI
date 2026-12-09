@@ -341,7 +341,7 @@ function renderBrain(next) {
         : "안녕? 하고 말을 걸어 보세요";
   }
   const title = document.querySelector(".card.chat h2 .muted");
-  if (title) title.textContent = brain === "smart" ? "올라마 + 내 책장 · 웹" : "아기 AI와 대화";
+  if (title) title.textContent = brain === "smart" ? "올라마 + 내 책장 · 웹" : "내 AI와 대화";
   renderWebButton($("btn-web") && $("btn-web").classList.contains("on"));
 }
 
@@ -351,7 +351,7 @@ async function setBrain(next, persist = true) {
   if (!persist) return;
   try {
     await api("/api/brain", { method: "POST", body: JSON.stringify({ mode: brain }) });
-    toast(brain === "smart" ? "🧠 똑똑한 모드 (올라마 + 내 책장)" : "🥚 백지 모드 (내가 키운 아기 GPT)");
+    toast(brain === "smart" ? "🧠 똑똑한 모드 (올라마 + 내 책장)" : "🥚 백지 모드 (내가 키운 백지 GPT)");
   } catch (err) {
     toast("두뇌 전환 실패: " + err.message);
   }

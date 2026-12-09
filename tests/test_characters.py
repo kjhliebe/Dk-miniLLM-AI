@@ -196,6 +196,27 @@ def test_no_old_theme_wording_left():
     assert not hits, hits
 
 
+def test_no_baby_wording_left():
+    """광마 화면에 '아기'라는 표현이 남아 있지 않아야 합니다."""
+    banned = ("아기",)
+    hits = []
+    for path in REPO.rglob("*"):
+        if path.name == "test_characters.py":
+            continue
+        if any(part in SKIP_DIRS for part in path.parts):
+            continue
+        if not path.is_file() or path.suffix.lower() not in TEXT_SUFFIXES:
+            continue
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (UnicodeDecodeError, OSError):
+            continue
+        for word in banned:
+            if word in text:
+                hits.append(f"{path.relative_to(REPO)}: {word}")
+    assert not hits, hits
+
+
 # ---------------------------------------------------------------- 창 모드
 def test_find_browser_returns_existing_path():
     found = app_find_browser()
@@ -240,18 +261,24 @@ def test_probe_server_returns_none_when_closed():
     assert app_module.probe_server("http://127.0.0.1:9", timeout=0.3) is None
 
 
-def test_run_bat_is_ascii_crlf_with_pythonw():
+def test_run_bat_is_ascii_crlf_and_runs_server_in_console():
     raw = (REPO / "run.bat").read_bytes()
     assert all(byte < 128 for byte in raw), "run.bat 은 순수 ASCII 여야 합니다"
     assert raw.count(b"\r\n") == raw.count(b"\n"), "run.bat 은 CRLF 여야 합니다"
     text = raw.decode("ascii")
-    assert "pythonw.exe" in text
-    assert "start " in text
+    assert ".venv\\Scripts\\python.exe" in text
+    assert "app.py" in text
     assert "pip install" in text
-    # start /b 는 자식 프로세스를 cmd 콘솔에 묶어, 콘솔이 닫힐 때 함께 종료될 수 있다.
-    assert "start \"\" /b " not in text, "start /b 로 백그라운드 실행하면 안 됩니다"
-    assert 'if exist ".venv\\Scripts\\pythonw.exe"' in text, "pythonw.exe 존재 여부를 확인해야 합니다"
-    assert "/min" in text, "pythonw.exe 가 없을 때 python.exe 폴백(/min)이 필요합니다"
+    assert "pause" in text, "서버가 끝나도 콘솔 창이 닫히지 않도록 pause 가 필요합니다"
+    assert "if errorlevel 1 goto APPERROR" in text, "서버가 오류로 끝나면 창을 멈춰야 합니다"
+    # pythonw.exe 나 start 로 띄우면 콘솔이 바로 닫혀 ERR_CONNECTION_REFUSED 를 볼 수 없다.
+    assert "pythonw.exe" not in text, "pythonw.exe 로 백그라운드 실행하면 콘솔이 바로 닫힙니다"
+    assert "start " not in text, "start 로 띄우지 말고 지금 콘솔 창에서 실행해야 합니다"
+    assert 'start "" /b ' not in text, "start /b 로 백그라운드 실행하면 안 됩니다"
+    for line in text.splitlines():
+        stripped = line.strip()
+        if stripped.lower().startswith("echo"):
+            assert ")" not in stripped, f"echo 줄의 ) 는 if 블록을 일찍 닫습니다: {stripped}"
 
 
 def app_find_browser():

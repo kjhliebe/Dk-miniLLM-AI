@@ -5,7 +5,9 @@ cd /d "%~dp0"
 title DK-Tamagotchi-AI
 
 rem ============================================================
-rem  DK-Tamagotchi-AI  v0.4  -  background launcher (no console)
+rem  DK-Tamagotchi-AI  v0.4  -  console launcher
+rem  The server runs in THIS window, so every message stays
+rem  visible. The window waits at the end instead of closing.
 rem ============================================================
 
 where python >nul 2>nul
@@ -33,19 +35,34 @@ if errorlevel 1 (
 rem Optional: pypdf is only used to read PDF books. Missing it never blocks startup.
 ".venv\Scripts\python.exe" -c "import pypdf" >nul 2>nul
 if errorlevel 1 (
-    echo         Optional: installing pypdf for PDF books (skip if offline).
+    echo         Optional: installing pypdf for PDF books. Skip this if offline.
     ".venv\Scripts\python.exe" -m pip install pypdf >nul 2>nul
 )
 
-echo [3/3] Starting in the background. The app window opens shortly.
-echo         This console closes by itself. Log: dk-tamagotchi.log
-if exist ".venv\Scripts\pythonw.exe" (
-    start "" /d "%~dp0" ".venv\Scripts\pythonw.exe" app.py
-) else (
-    rem Fallback: some Python builds ship no pythonw.exe; use python.exe minimized.
-    start "" /min /d "%~dp0" ".venv\Scripts\python.exe" app.py
-)
+echo [3/3] Starting the server in this window...
+echo.
+echo   - The app window opens shortly. Keep this console open while you use it.
+echo   - Close the app window or press Ctrl+C to stop the server.
+echo   - Log file: dk-tamagotchi.log
+echo.
+".venv\Scripts\python.exe" app.py
+if errorlevel 1 goto APPERROR
+
+echo.
+echo Server stopped.
+echo   - If you closed the app window, this is normal. Press any key to close.
+echo   - If the app never opened, read the messages above and dk-tamagotchi.log.
+echo.
+pause
 exit /b 0
+
+:APPERROR
+echo.
+echo [ERROR] The app stopped with an error.
+echo         Read the messages above and dk-tamagotchi.log.
+echo.
+pause
+exit /b 1
 
 :NOPYTHON
 echo [ERROR] Python not found.
